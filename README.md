@@ -41,6 +41,7 @@ A folder holding the set's `.zip`, or a frontend's archive with `roms/nbbatman.z
 | `tools/game_profile.py` | what the core needs to know of this game |
 | `tools/verify_rom.py` | checks a ROM set |
 | `tools/v33/` | the NEC V33 frontend (and the V35's): decoder and disassembler, checked against MAME's at every offset |
+| `tools/disassemble.py`, `symbols.txt` | the main program's static analysis from its vectors and its listing; what it cannot find alone |
 | `reference/` | MAME's NEC disassembler as an oracle (BSD-3-Clause, reference tools only, never in the game) |
 
 ## Checks

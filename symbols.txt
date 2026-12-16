@@ -1,0 +1,7 @@
+; Ninja Baseball Bat Man (nbbatman): what the static analysis of the main program (tools/disassemble.py) cannot
+; find alone. Addresses are the V33's segment:offset.
+;   code CS:IP [name]            code entered from where the analysis does not follow (a register, memory)
+;   table CS:IP COUNT [name]     COUNT near offsets at CS:IP, each a handler in segment CS
+
+; the boot program's steps (7000:0AC5 calls them by ss:[2], 2 bytes a step), before the text "MO..." at 7000:09A4
+table 7000:0998 6 boot_step
