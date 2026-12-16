@@ -5,16 +5,21 @@
  *
  *    license:BSD-3-Clause
  *    Usage: lift_oracle <cases.txt> <results.txt>
- *    A case, one line of hexadecimal numbers: seed PS IP AW CW DW BW SP BP IX IY DS1 SS DS0 PSW, the number of
+ *    A case, one line of hexadecimal numbers: seed PS IP AW CW DW BW SP BP IX IY DS1 SS DS0 PSW, the prefetch
+ *    queue's count and its reset flag (m_prefetch_count, m_prefetch_reset), the number of
  *    bytes set, then each one's address and value (the instruction's own bytes among them). Every other byte of
  *    memory is a function of the seed and its address (model() below, as check_lift.py has it), and so is every
  *    port read. The core runs the instruction (a REP instruction whole, an interrupt's entry to its handler)
  *    and stops before the next.
- *    A result, one line: PS IP AW CW DW BW SP BP IX IY DS1 SS DS0 PSW, then "M" and each byte written (address
+ *    A result, one line: PS IP AW CW DW BW SP BP IX IY DS1 SS DS0 PSW, the cycles the instruction used (icount,
+ *    with the queue's) and the queue's count after it, then "M" and each byte written (address
  *    and its last value, by address), then "P" and the ports' accesses in order (r PORT, or w PORT VALUE).
  */
 #include "emu.h"
+// the core's time is its own (m_icount, the prefetch queue): the oracle sets and reads it
+#define private public
 #include "nec.h"
+#undef private
 
 #include <cstdio>
 #include <fstream>
@@ -85,6 +90,8 @@ int main(int argc, char **argv)
 		u32 values[14];
 		for (u32 &value : values)
 			fields >> value;
+		int queue = 0, queue_reset = 0;
+		fields >> queue >> queue_reset;
 		unsigned count = 0;
 		fields >> count;
 		set.clear();
@@ -99,6 +106,8 @@ int main(int argc, char **argv)
 		for (int n = 0; n < 14; n++)
 			cpu.set_state_value(REGISTERS[n], values[n]);
 		instructions = 0;
+		cpu.m_prefetch_count = queue;
+		cpu.m_prefetch_reset = u8(queue_reset);
 		*cpu.m_icountptr = 1 << 30;
 		try {
 			cpu.run();
@@ -109,7 +118,8 @@ int main(int argc, char **argv)
 			std::snprintf(text, sizeof(text), n ? " %x" : "%x", cpu.state_value(REGISTERS[n]));
 			output << text;
 		}
-		output << " M";
+		std::snprintf(text, sizeof(text), " %x %x", (1 << 30) - cpu.m_icount, unsigned(cpu.m_prefetch_count));
+		output << text << " M";
 		for (auto [address, value] : written) {
 			std::snprintf(text, sizeof(text), " %x %x", address, value);
 			output << text;

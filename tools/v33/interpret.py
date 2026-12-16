@@ -118,6 +118,11 @@ class State:
         self.flags = dict(flags)
         self.ip = ip
         self.read8, self.write8, self.in8, self.out8 = read8, write8, in8, out8
+        # MAME's time: the cycles the instruction took (m_cur_cycles, the CLK macros') and its prefetch queue
+        self.cycles = 0
+        self.icount_used = 0
+        self.prefetch_count = 0
+        self.prefetch_reset = 0
 
     # ---- buses ----
 
@@ -244,6 +249,8 @@ class State:
             elif isinstance(statement, ir.Store):
                 self.store(self.evaluate(statement.address, temps), self.evaluate(statement.value, temps),
                            statement.bits)
+            elif isinstance(statement, ir.Effect) and statement.name == "clk":
+                self.cycles += self.evaluate(statement.args[0], temps)
             elif isinstance(statement, ir.Effect) and statement.name == "port_out":
                 port, value = statement.args
                 self.port_out(self.evaluate(port, temps), self.evaluate(value, temps), value.bits)
@@ -266,6 +273,7 @@ class State:
     def enter_interrupt(self, vector, return_ip):
         """MAME's nec_interrupt: the PSW pushed, T and I cleared, the vector read, PS and IP pushed."""
         self.push(self.psw())
+        self.cycles += 3                        # i_pushf's CLK
         self.flags["t"] = self.flags["i"] = 0
         offset = self.load(vector * 4, 16)
         segment = self.load(vector * 4 + 2, 16)
@@ -273,12 +281,46 @@ class State:
         self.push(return_ip)
         self.registers[v33.PS] = segment
         self.ip = offset
+        self.prefetch_reset = 1
+
+    def fetched(self, count):
+        """MAME's prefetch(): a byte of the instruction taken from the queue."""
+        self.prefetch_count -= count
+
+    def do_prefetch(self):
+        """MAME's do_prefetch() after an instruction (the V33's queue: 6 bytes, a cycle each): the cycles it costs
+        beyond the instruction's own, added to icount_used."""
+        cycles = self.cycles
+        while self.prefetch_count < 0:
+            self.prefetch_count += 1
+            if cycles > 1:
+                cycles -= 1
+            else:
+                self.icount_used += 1
+        if self.prefetch_reset:
+            self.prefetch_count = 0
+            self.prefetch_reset = 0
+            return
+        while cycles >= 1 and self.prefetch_count < 6:
+            cycles -= 1
+            self.prefetch_count += 1
 
     def run(self, lifted):
-        """One instruction (lift.Lifted) from this state, as MAME's core runs it."""
+        """One instruction (lift.Lifted) from this state, as MAME's core runs it, with its time: 'cycles' and
+        'icount_used' (with the queue's) afterwards."""
+        self.cycles = 0
+        self.fetched(lifted.instruction.length)
+        self.step(lifted)
+        if lifted.empties_queue:
+            self.prefetch_reset = 1
+        self.icount_used = self.cycles
+        self.do_prefetch()
+
+    def step(self, lifted):
         instruction, exit = lifted.instruction, lifted.exit
         next_ip = instruction.next_ip
         if lifted.repeat is not None:
+            self.cycles += lifted.repeat.entry
             if self.registers[v33.CW]:
                 while True:
                     temps = self.execute(lifted.statements)

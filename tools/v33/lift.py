@@ -50,6 +50,9 @@ PSW_FIXED = 0xF002
 PREFIXES = {0x26: "ds1", 0x2E: "ps", 0x36: "ss", 0x3E: "ds0", 0xF2: "repne", 0xF3: "rep", 0x64: "repnc",
             0x65: "repc", 0xF0: "buslock"}
 DIVIDE_VECTOR, BRKV_VECTOR = 0, 4
+# the opcodes after which MAME's queue is empty (CHANGE_PC, the conditional branches' EMPTY_PREfetch); FF's calls
+# and jumps too
+EMPTIES = set(range(0x70, 0x80)) | {0x9A, 0xC2, 0xC3, 0xCA, 0xCB, 0xCF, 0xE8, 0xE9, 0xEA}
 
 
 class Unsupported(Exception):
@@ -81,6 +84,10 @@ class Repeat:
     once at least then), each time CW counted down, and again while 'again' holds after them (a 1-bit value:
     CW not 0 and, for CMPBK and CMPM, the flag the prefix names; REPC and REPNC test CY for every one)."""
     again: object
+    # MAME's cycles when the instruction starts (its segment prefixes', do_rep*'s CLK(2)) and when it goes on after
+    # an interrupted time slice (cont_rep: do_rep*'s alone)
+    entry: int = 2
+    resumed: int = 2
 
 
 @dataclass
@@ -91,6 +98,9 @@ class Lifted:
     repeat: Repeat = None
     # MAME takes no interrupt between this instruction and the next (MOV and POP to a segment register: m_no_interrupt)
     holds_interrupts: bool = False
+    # MAME empties its prefetch queue (CHANGE_PC, EMPTY_PREfetch): the jumps, calls and returns but BR SHORT and the
+    # counted loops (an interrupt's entry empties it too, the runtime's)
+    empties_queue: bool = False
 
 
 # ---- small builders ----
@@ -219,6 +229,11 @@ class Lifter:
         self.raw = raw
         self.position = position
         self.next_ip = instruction.next_ip
+        self.segment_prefixes = sum(1 for b in raw[:position] if PREFIXES[b] in SEGMENTS)
+        self.modrm_byte = None
+        self.operand = None
+        self.shift = None           # (operation, count: an int or the CL temporary, count_one)
+        self.add4s_count = None
 
     # ---- emitting ----
 
@@ -293,9 +308,11 @@ class Lifter:
 
     def modrm(self, modrm):
         """The r/m of a ModRM byte (its displacement read from the instruction)."""
+        self.modrm_byte = modrm
         mod, rm = modrm >> 6, modrm & 7
         if mod == 3:
-            return _Operand(register=rm)
+            self.operand = _Operand(register=rm)
+            return self.operand
         bases = ((BW, IX), (BW, IY), (BP, IX), (BP, IY), (IX,), (IY,), (BP,), (BW,))[rm]
         if mod == 0 and rm == 6:
             bases = ()
@@ -315,7 +332,8 @@ class Lifter:
         default = SS if BP in bases else DS0
         base = self.segment_base(default)
         address = band(add(base, ir.zext(offset, 32)), c(0xFFFFF, 32))
-        return _Operand(address=address, base=base, offset=offset)
+        self.operand = _Operand(address=address, base=base, offset=offset)
+        return self.operand
 
     def get_rm(self, operand, bits, hint="value"):
         if operand.register is not None:
@@ -411,6 +429,7 @@ class Lifter:
 
     def lift(self):
         op = self.byte()
+        self.first = op
         handler = getattr(self, f"op_{op:02x}", None)
         if op < 0x40 and (op & 7) < 6:
             self.alu_group(op)
@@ -440,7 +459,12 @@ class Lifter:
         else:
             raise Unsupported(f"opcode {op:02X}")
         # a REP prefix before anything but a string instruction: MAME runs the instruction once (do_rep*'s default)
-        return Lifted(self.instruction, self.statements, self.exit, self.repeat, self.holds)
+        self.op = op
+        cycles = self.cycles(op)
+        if cycles is not None:
+            self.emit(ir.Effect("clk", (cycles if not isinstance(cycles, int) else c(cycles, 16),)))
+        empties = op in EMPTIES or (op == 0xFF and (self.modrm_byte >> 3) & 7 in (2, 3, 4, 5))
+        return Lifted(self.instruction, self.statements, self.exit, self.repeat, self.holds, empties)
 
     ALU = ("add", "or", "adc", "sbb", "and", "sub", "xor", "cmp")
 
@@ -533,7 +557,8 @@ class Lifter:
         those at DS1:IY, the lowest first, the offsets counted on past 0xFFFF unwrapped; Z set when every byte
         of the sum is 0, CY the last carry. The helper reads and writes memory (bound to a temporary where it
         stands, as the ports' reads are): its value is Z (bit 0) and CY (bit 1)."""
-        count = ir.trunc(ir.op("udiv", (add(ir.zext(self.read8(1), 16), c(1, 16)), c(2, 16)), 16), 8)
+        count = self.temp(ir.trunc(ir.op("udiv", (add(ir.zext(self.read8(1), 16), c(1, 16)), c(2, 16)), 16), 8), "bytes")
+        self.add4s_count = count
         result = self.temp(ir.op("helper:add4s", (count, self.segment_base(DS0), ir.zext(reg(IX), 32),
                                                   shl(ir.zext(reg(DS1), 32), 4), ir.zext(reg(IY), 32)), 8), "bcd")
         self.set_flag("z", ir.bit(result, 0))
@@ -746,7 +771,7 @@ class Lifter:
                 more = land(more, lnot(flag("cy")))
             elif kind in (0xA6, 0xAE):
                 more = land(more, flag("z") if self.rep == "rep" else lnot(flag("z")))
-            self.repeat = Repeat(again=more)
+            self.repeat = Repeat(again=more, entry=2 + 2 * self.segment_prefixes)
 
     def address_ds1(self):
         return linear(reg(DS1), reg(IY))
@@ -782,6 +807,7 @@ class Lifter:
             return
         if count == 0:
             return
+        self.shift = (operation, count, op in (0xD0, 0xD1))
         if count is None:
             self.variable_shift(operand, value, operation, bits)
         else:
@@ -833,6 +859,7 @@ class Lifter:
         """By CL (MAME: no shift at all when it is 0, else the loop of shift_rotate, up to 255 steps): the
         helper's result is the value (low 'bits') with CY above it, as the loop leaves them."""
         count = self.temp(self.read8(1), "count")
+        self.shift = (operation, count, False)
         value = self.temp(value, "before")
         packed = self.temp(ir.op(f"helper:{operation}{bits}", (value, count, flag("cy")), 32), "shifted")
         result = self.temp(ir.trunc(packed, bits), "result")
@@ -1100,6 +1127,157 @@ class Lifter:
             self.push(reg(SP) if operand.register == 4 else value)
         else:
             raise Unsupported("FF /7")
+
+
+def _parity(value, odd, even):
+    """MAME's CLKW and CLKR: one count at an odd address, another at an even one."""
+    if odd == even:
+        return odd
+    if isinstance(value, ir.Const):
+        return odd if value.value & 1 else even
+    return select(ir.bit(value, 0), c(odd, 16), c(even, 16))
+
+
+def _cycles(self, op):
+    """MAME's V33 cycles for the instruction (the CLK macros' V33 counts), as an int or a 16-bit value; for a
+    REP instruction, those of one pass (Repeat.entry has the rest). The segment prefixes' CLK(2) each are in
+    (for a REP instruction, in its entry), and so are the handlers' calls of others (RETI's i_popf: 19 + 5); an
+    interrupt's entry adds i_pushf's 3 (the runtime's)."""
+    prefixes = 2 * self.segment_prefixes if self.repeat is None else 0
+    value = self._base_cycles(op)
+    if value is None:
+        return prefixes or None
+    if isinstance(value, int):
+        return value + prefixes
+    return add(value, c(prefixes, 16)) if prefixes else value
+
+
+def _base_cycles(self, op):
+    operand = self.operand
+    memory = operand is not None and operand.register is None
+    modrm = self.modrm_byte
+    kind = (modrm >> 3) & 7 if modrm is not None else None
+
+    def m(register, in_memory):                 # CLKM
+        return in_memory if memory else register
+
+    def r(register, odd, even):                 # CLKR (m_EA's parity: the offset's)
+        return _parity(operand.offset, odd, even) if memory else register
+
+    if op < 0x40 and (op & 7) < 6:
+        form, compare = op & 7, op >> 3 == 7
+        return {0: m(2, 6 if compare else 7), 1: r(2, 8, 6) if compare else r(2, 11, 7), 2: m(2, 6),
+                3: r(2, 8, 6), 4: 2, 5: 2}[form]
+    if op in (0x06, 0x0E, 0x16, 0x1E) or 0x50 <= op < 0x58:
+        return 3
+    if op in (0x07, 0x17, 0x1F) or 0x58 <= op < 0x60:
+        return 5
+    if 0x40 <= op < 0x50:
+        return 2
+    if op == 0x0F:
+        if self.add4s_count is not None:
+            return add(ir.op("mul", (ir.zext(self.add4s_count, 16), c(18, 16)), 16), c(2, 16))
+        return 4
+    table = {0x60: 20, 0x61: 22, 0x8D: 2, 0x8F: 21, 0x90: 3, 0x98: 2, 0x99: 4, 0x9C: 3, 0x9D: 5, 0x9E: 2,
+             0x9F: 2, 0xA0: 5, 0xA2: 3, 0xA4: 6, 0xA6: 14, 0xA8: 2, 0xA9: 2, 0xAA: 3, 0xAC: 3, 0xAE: 3, 0xC2: 10,
+             0xC3: 10, 0xC9: 8, 0xCA: 16, 0xCB: 16, 0xCC: 24, 0xCD: 24, 0xCF: 24, 0xD4: 12, 0xD5: 8, 0xD6: 3,
+             0xD7: 5, 0xE4: 5, 0xE6: 3, 0xE8: 24, 0xE9: 15, 0xEA: 27, 0xEB: 12, 0xEC: 5, 0xEE: 3, 0xF5: 2,
+             0xF8: 2, 0xF9: 2, 0xFA: 2, 0xFB: 2, 0xFC: 2, 0xFD: 2}
+    if op in table:
+        return table[op]
+    if 0x70 <= op < 0x80:
+        return 3
+    if 0x91 <= op < 0x98:
+        return 3
+    if 0xB0 <= op < 0xC0:
+        return 2
+    if op in (0x68, 0x6A):
+        return _parity(reg(SP), 5, 5 if op == 0x68 else 3)
+    if op in (0x69, 0x6B):
+        return m(12, 16)
+    if op in (0x80, 0x82):
+        return m(2, 6 if kind == 7 else 7)
+    if op in (0x81, 0x83):
+        return r(2, 8, 6) if kind == 7 else r(2, 11, 7)
+    if op == 0x84:
+        return m(2, 6)
+    if op == 0x85:
+        return r(2, 8, 6)
+    if op == 0x86:
+        return m(3, 8)
+    if op == 0x87:
+        return r(3, 12, 8)
+    if op == 0x88:
+        return m(2, 3)
+    if op == 0x89:
+        return r(2, 5, 3)
+    if op == 0x8A:
+        return m(2, 5)
+    if op == 0x8B:
+        return r(2, 7, 5)
+    if op == 0x8C:
+        return r(2, 5, 3)
+    if op == 0x8E:
+        return r(2, 7, 5)
+    if op == 0x9A:
+        return _parity(reg(SP), 13, 9)
+    if op in (0xA1, 0xA3):
+        offset = self.raw[self.position - 2] | self.raw[self.position - 1] << 8
+        return (7 if op == 0xA1 else 5) if offset & 1 else (5 if op == 0xA1 else 3)
+    if op == 0xA5:
+        odd = add(ir.zext(ir.bit(reg(IX), 0), 16), ir.zext(ir.bit(reg(IY), 0), 16))
+        return add(c(6, 16), shl(odd, 1))
+    if op == 0xA7:
+        odd = add(ir.zext(ir.bit(reg(IX), 0), 16), ir.zext(ir.bit(reg(IY), 0), 16))
+        return add(c(12, 16), shl(odd, 1))
+    if op in (0xAB, 0xAF):
+        return _parity(reg(IY), 5, 3)
+    if op == 0xAD:
+        return _parity(reg(IX), 5, 3)
+    if op in (0xC0, 0xC1, 0xD0, 0xD1, 0xD2, 0xD3):
+        base = m(2, 7 if op in (0xD0, 0xD1) else 6)
+        if self.shift is None:
+            return base
+        operation, count, count_one = self.shift
+        if operation is None:
+            return base
+        if isinstance(count, int):
+            if count == 0:
+                return base
+            extra = (1 if count_one else count) if operation in ("shl", "shr", "shra") else (0 if count_one else count)
+            return base + extra
+        return add(c(base, 16), ir.zext(count, 16))
+    if op in (0xC4, 0xC5):
+        return r(None, 14, 10)
+    if op == 0xC6:
+        return m(4, 11)
+    if op == 0xC7:
+        return m(4, 15)
+    if op == 0xCE:
+        return select(flag("ov"), c(26, 16), c(3, 16))
+    if op in (0xE0, 0xE1, 0xE2, 0xE3):
+        return select(self.exit.condition, c(6, 16), c(3, 16))
+    if op in (0xE5, 0xE7):
+        port = self.raw[self.position - 1]
+        return (7 if op == 0xE5 else 5) if port & 1 else (5 if op == 0xE5 else 3)
+    if op in (0xED, 0xEF):
+        return _parity(reg(DW), 7 if op == 0xED else 5, 5 if op == 0xED else 3)
+    if op in (0xF6, 0xF7):
+        word = op == 0xF7
+        return {0: m(4, 11), 2: m(2, 16), 3: m(2, 16), 4: m(12, 16) if word else m(8, 12),
+                5: m(12, 16) if word else m(8, 12), 6: m(19, 23) if word else m(11, 15),
+                7: m(24, 28) if word else m(17, 20)}[kind]
+    if op in (0xFE, 0xFF) and kind in (0, 1):
+        return m(2, 7)
+    if op == 0xFF:
+        return {2: m(16, 20), 3: m(16, 26), 4: 13, 5: 15, 6: 4}[kind]
+    if op == 0xF4:
+        return None
+    raise Unsupported(f"no cycles for opcode {op:02X}")
+
+
+Lifter.cycles = _cycles
+Lifter._base_cycles = _base_cycles
 
 
 def lift(instruction, prefix="t"):

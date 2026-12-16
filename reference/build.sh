@@ -24,4 +24,15 @@ $CXX -std=c++17 -O1 -Ireference/stub -Ireference/mame/nec -include optional refe
 	reference/mame/nec/necdasm.cpp reference/leagueman_table.cpp -o build/oracle_v33
 $CXX -std=c++20 -O2 -Wall -c -Ireference/stub_nec -Ireference/mame/nec reference/lift_oracle.cpp -o build/lift_oracle.o
 $CXX build/lift_oracle.o build/nec/nec.o build/nec/v25.o build/nec/v25sfr.o build/nec/necdasm.o -o build/lift_oracle
+if [ -f build/generated/v33_program.c ]; then
+	# the board with the translated program (tools/v33/translate.py) in place of MAME's V33 core
+	$CXX -std=c++20 -O2 -Wall -Wextra -Wno-unused-parameter -DNBB_TRANSLATED -c -Ireference/stub_nec \
+		-Ireference/mame/nec -Ireference/mame/ymfm -Iruntime/include reference/m92ref.cpp -o build/m92ref_x.o
+	$CC -std=c11 -O2 -Wall -Wextra -c -Iruntime/include runtime/src/v33/cpu.c -o build/v33_cpu.o
+	if [ ! build/v33_program.o -nt build/generated/v33_program.c ]; then
+		$CC -std=c11 -O1 -c -Iruntime/include build/generated/v33_program.c -o build/v33_program.o
+	fi
+	$CXX build/m92ref_x.o $(ls build/nec/*.o | grep -v m92ref.o) build/v33_cpu.o build/v33_program.o -o build/m92ref_x
+	echo "built build/m92ref_x"
+fi
 echo "built build/m92ref, build/oracle_v33 and build/lift_oracle"

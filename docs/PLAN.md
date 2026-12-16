@@ -38,14 +38,17 @@ the game.
    are identical for every frame of the attract mode, a game (coin, start, character select, stage 1: 5000
    frames) and the service mode. It writes the addresses each CPU ran and the indirect jumps' targets for the
    static analysis
-4. **The lift** — the lift is done: the V33's instructions into the core's IR (`tools/v33/lift.py`: the eight
-   registers with their byte halves, the four segments, every flag of the PSW, memory at the linear address in
-   MAME's order, the ports, where each instruction goes), with an interpreter of that IR (`tools/v33/interpret.py`).
-   Checked against MAME's V33 core itself (`reference/lift_oracle.cpp`, `tools/v33/check_lift.py`): each of the
-   6894 distinct instructions of the program (218 forms) from 200 random states, and every opcode with random
-   operands and prefixes (1030 forms), registers, flags, memory written and port accesses: no difference. To do:
-   the translation scaffold (C from the IR, an instruction at a time, with MAME's cycle counts and prefetch queue)
-   in place of MAME's V33 core on the board, frame-identical with the reference
+4. **The lift** — done: the V33's instructions into the core's IR (`tools/v33/lift.py`: the eight registers with
+   their byte halves, the four segments, every flag of the PSW, memory at the linear address in MAME's order, the
+   ports, where each instruction goes, and MAME's cycles for it), with an interpreter of that IR
+   (`tools/v33/interpret.py`). Checked against MAME's V33 core itself (`reference/lift_oracle.cpp`,
+   `tools/v33/check_lift.py`): each of the 6894 distinct instructions of the program (218 forms) from 200 random
+   states, and every opcode with random operands and prefixes (1030 forms): registers, flags, memory written, port
+   accesses, cycles and the prefetch queue, no difference. The translation scaffold (`tools/v33/translate.py`: C an
+   instruction at a time, on the V33 runtime `runtime/src/v33/cpu.c`, MAME's execute loop, interrupts, prefetch
+   queue and REP instructions broken off at the end of a time slice) runs on the board in place of MAME's core
+   (`build/m92ref_x`): identical to MAME (commit 75e1013) on every frame of the attract mode (4000), a game (5000)
+   and the service mode (1200)
 5. **The decompiler**: the core's passes on the V33's IR (the core grew from the V60 and the Z80: segments and
    8/16-bit register halves are new to it), the game's C in `src/`, the sound program's in `src/sound/`
 6. **The board runtime** in C (`runtime/`): the M92 video (tilemaps, sprites, priorities), the GA20, the YM2151

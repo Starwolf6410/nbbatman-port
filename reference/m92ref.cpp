@@ -41,6 +41,10 @@
  *      --log                the cores' and the board's notes on stderr
  *      --trail N            with --log: the V33's last N instructions (CS:IP SP DS0) after a core's note, when the
  *                           game's error handler starts (0000:04B2: a divide error, BRK 3) and at the end
+ *
+ *    Built with NBB_TRANSLATED (reference/build.sh: build/m92ref_x, once tools/v33/translate.py has written
+ *    build/generated/v33_program.c), the V33 is the translated program on the V33 runtime (runtime/src/v33/cpu.c)
+ *    in place of MAME's core: the same board, the same options, the same hashes, to compare frame by frame.
  */
 #include "emu.h"
 #include "nec.h"
@@ -511,12 +515,59 @@ u64 fnv(u64 hash, const void *data, size_t size)
 	return hash;
 }
 
+#ifdef NBB_TRANSLATED
+#include "v33/cpu.h"
+
+// MAME's V33 device (its address spaces, its place in the scheduler, its input lines) running the translated
+// program: the execute loop, the interrupts and the state are the runtime's
+class translated_v33 : public v33_device
+{
+public:
+	using v33_device::v33_device;
+	struct v33 c {};
+
+	void attach_runtime()
+	{
+		c.icount = m_icountptr;
+		c.bus.host = this;
+		c.bus.read8 = [](void *host, uint32_t a) { return static_cast<translated_v33 *>(host)->space(AS_PROGRAM).read_byte(a); };
+		c.bus.read16 = [](void *host, uint32_t a) { return static_cast<translated_v33 *>(host)->space(AS_PROGRAM).read_word(a); };
+		c.bus.write8 = [](void *host, uint32_t a, uint8_t v) { static_cast<translated_v33 *>(host)->space(AS_PROGRAM).write_byte(a, v); };
+		c.bus.write16 = [](void *host, uint32_t a, uint16_t v) { static_cast<translated_v33 *>(host)->space(AS_PROGRAM).write_word(a, v); };
+		c.bus.in8 = [](void *host, uint16_t p) { return static_cast<translated_v33 *>(host)->space(AS_IO).read_byte(p); };
+		c.bus.in16 = [](void *host, uint16_t p) { return static_cast<translated_v33 *>(host)->space(AS_IO).read_word(p); };
+		c.bus.out8 = [](void *host, uint16_t p, uint8_t v) { static_cast<translated_v33 *>(host)->space(AS_IO).write_byte(p, v); };
+		c.bus.out16 = [](void *host, uint16_t p, uint16_t v) { static_cast<translated_v33 *>(host)->space(AS_IO).write_word(p, v); };
+		c.bus.acknowledge = [](void *host) { return static_cast<translated_v33 *>(host)->standard_irq_callback(0, 0); };
+		c.bus.executing = [](void *host, uint32_t pc) { static_cast<translated_v33 *>(host)->debugger_instruction_hook(pc); };
+		c.bus.unknown = [](void *, uint16_t ps, uint16_t ip) {
+			std::fprintf(stderr, "m92ref_x: no translated instruction at %04X:%04X (tools/disassemble.py, symbols.txt)\n", ps, ip);
+			std::exit(3);
+		};
+	}
+
+protected:
+	void device_reset() override { v33_device::device_reset(); v33_reset(&c); }
+	void execute_run() override { v33_execute(&c); }
+	void execute_set_input(int line, int state) override
+	{
+		if (line == 0)
+			v33_set_irq_line(&c, state != CLEAR_LINE);
+		else if (line == INPUT_LINE_NMI)
+			v33_set_nmi_line(&c, state != CLEAR_LINE);
+	}
+};
+using main_cpu = translated_v33;
+#else
+using main_cpu = v33_device;
+#endif
+
 // ---- the board ----
 
 struct board
 {
 	machine_config config;
-	v33_device main{ config, "maincpu", nullptr, u32(MAIN_CLOCK) };
+	main_cpu main{ config, "maincpu", nullptr, u32(MAIN_CLOCK) };
 	v35_device sound{ config, "soundcpu", nullptr, u32(SOUND_CLOCK) };
 	pic8259 pic;
 	latch8 soundlatch, soundlatch2;
@@ -828,6 +879,9 @@ struct board
 		scheduler().timer_alloc([this](s32) { ym.update_stream(); irem.update_stream(); })
 			->adjust(attotime::from_hz(50u), 0, attotime::from_hz(50u));
 		main.start();
+#ifdef NBB_TRANSLATED
+		main.attach_runtime();
+#endif
 		sound.start();
 		pic.start();
 		scantimer.start();
@@ -838,11 +892,19 @@ struct board
 		ym.start();
 		irem.start();
 		dma_timer = scheduler().timer_alloc([this](s32) { dma_busy = 1; pic.set_irq_line(1, 1); });
+#ifdef NBB_TRANSLATED
+		main_ps = [this]() { return u32(main.c.r[V33_PS]); };
+		main_ip = [this]() { return u32(main.c.ip); };
+		main_sp = [this]() { return u32(main.c.r[V33_SP]); };
+		main_ss = [this]() { return u32(main.c.r[V33_SS]); };
+		main_ds = [this]() { return u32(main.c.r[V33_DS0]); };
+#else
 		main_ps = main.state_reader(NEC_PS);
 		main_ip = main.state_reader(NEC_PC);
 		main_sp = main.state_reader(NEC_SP);
 		main_ss = main.state_reader(NEC_SS);
 		main_ds = main.state_reader(NEC_DS0);
+#endif
 		sound_ps = sound.state_reader(V25_PS);
 		dma_busy = 1;     // MAME's machine_reset
 		main.reset();

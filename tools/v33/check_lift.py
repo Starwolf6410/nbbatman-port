@@ -3,7 +3,8 @@ Name:        check_lift.py
 Description: checks the V33's lift (tools/v33/lift.py) against MAME's own V33 core: every distinct instruction of
              the main program the static analysis finds, run from random states on the core
              (reference/lift_oracle.cpp) and as the lifted IR (tools/v33/interpret.py), compared register by
-             register, flag by flag, byte by byte of the memory written and access by access of the ports
+             register, flag by flag, byte by byte of the memory written, access by access of the ports, and in
+             MAME's time: the cycles the instruction takes and its prefetch queue (from a random queue)
 
 Usage: python tools/v33/check_lift.py [ROM set] [--oracle build/lift_oracle] [--states N] [--seed N] [--synthetic N]
 Build the oracle first (reference/build.sh builds it with the reference).
@@ -68,6 +69,7 @@ def make_state(instruction, rng):
     if popped is not None:
         address = ((values["ss"] << 4) + ((values["sp"] + popped) & 0xFFFF)) & 0xFFFFF
         fixed[address + 1] = model(seed, address + 1) & 0xFE
+    values["queue"], values["queue_reset"] = rng.randrange(0, 7), int(rng.random() < 0.2)
     return seed, values, fixed
 
 
@@ -94,10 +96,13 @@ def run_lift(lifted, seed, values, fixed):
         registers[v33.REGISTER_NAMES.index(name)] = values[name]
     flags = {name: (values["psw"] >> bit) & 1 for name, bit in v33.PSW_BITS.items()}
     state = interpret.State(registers, flags, values["ip"], read8, write8, in8, out8)
+    state.prefetch_count, state.prefetch_reset = values["queue"], values["queue_reset"]
     state.run(lifted)
     result = {name: state.registers[v33.REGISTER_NAMES.index(name)] for name in v33.REGISTER_NAMES}
     result["ip"] = state.ip
     result["psw"] = state.psw()
+    result["cycles"] = state.icount_used
+    result["queue"] = state.prefetch_count
     return result, written, ports
 
 
@@ -105,7 +110,7 @@ def parse_result(line):
     head, rest = line.split(" M", 1)
     memory, ports_text = rest.split(" P", 1)
     numbers = [int(x, 16) for x in head.split()]
-    result = dict(zip(ORDER, numbers))
+    result = dict(zip(ORDER + ("cycles", "queue"), numbers))
     cells = [int(x, 16) for x in memory.split()]
     written = dict(zip(cells[0::2], cells[1::2]))
     tokens = ports_text.split()
@@ -198,7 +203,8 @@ def main():
         source, output = Path(folder) / "cases.txt", Path(folder) / "results.txt"
         with source.open("w") as handle:
             for instruction, lifted, seed, values, fixed in cases:
-                fields = [f"{seed:x}"] + [f"{values[name]:x}" for name in ORDER] + [f"{len(fixed):x}"]
+                fields = [f"{seed:x}"] + [f"{values[name]:x}" for name in ORDER + ("queue", "queue_reset")]
+                fields += [f"{len(fixed):x}"]
                 fields += [f"{a:x} {v:x}" for a, v in fixed.items()]
                 handle.write(" ".join(fields) + "\n")
         subprocess.run([args.oracle, str(source), str(output)], check=True)
@@ -211,7 +217,9 @@ def main():
         except Exception as error:      # a fault of the lift or the interpreter: reported as a difference
             failures[form(instruction)].append((instruction, values, f"raised {error!r}"))
             continue
-        problems = [f"{name} {got[name]:04X}, MAME {expected[name]:04X}" for name in ORDER if got[name] != expected[name]]
+        compared = ORDER if instruction.opcode == 0xF4 else ORDER + ("cycles", "queue")   # HLT: the slice ends
+        problems = [f"{name} {got[name]:04X}, MAME {expected[name]:04X}" for name in compared
+                    if got[name] != expected[name]]
         mine, theirs = changed(got_written, seed, fixed), changed(expected_written, seed, fixed)
         if mine != theirs:
             problems.append(f"memory {sorted(mine.items())}, MAME {sorted(theirs.items())}")
