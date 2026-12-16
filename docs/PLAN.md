@@ -24,8 +24,14 @@ the game.
      (`tools/v33/compare_with_mame.py`)
 2. **Static analysis** — started: the main program's code from its reset and interrupt vectors, its listing
    (`tools/disassemble.py`), then `symbols.txt` (the functions, the tables of handlers, the bank's pages)
-3. **The reference** (`m92ref`): MAME's V33/V35 cores against the board model, each frame's state, picture and sound
-   hashes, the addresses each CPU ran (what the static analysis must cover), as `s32ref` and `kref` are
+3. **The reference** (`m92ref`) — started: MAME's V33 and V35 cores, unchanged, on a stand-in of MAME's framework
+   (`reference/stub_nec/emu.h`), and the board around them (`reference/m92ref.cpp`): the memory map and the bank,
+   the uPD71059, the latches, the DMA, the raster and VBLANK lines, the YM2151's timers. It boots, plays the attract
+   mode (title, intro, score ranking), takes a coin and a start and loads stage 1, and writes the addresses each CPU
+   ran, the indirect jumps' targets, a hash of the board each frame and pictures. Being checked against MAME itself
+   frame by frame (`reference/mame_scripts/hashes.lua`): identical to MAME 0.264 for the first 58 frames, then
+   0.264's older V33 timing apart; the reference is to match current MAME, the source of its cores. To do: that
+   match, stage 1 (it stops on the game's own check at 0000:3967), service mode, the sound chips' timing
 4. **The lift**: the V33's instructions into the core's IR (its registers, halves, segments, flags), then the
    translation scaffold (`recompile.py`, an instruction at a time) running on the board runtime, frame-identical
    with the reference

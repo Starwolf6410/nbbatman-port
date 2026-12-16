@@ -1,0 +1,1041 @@
+/**
+ *    Name:        m92ref.cpp
+ *    Description: the reference: Irem's M92 board as Ninja Baseball Bat Man has it, around MAME's NEC V33 and V35
+ *                 cores (unchanged). It runs the game from the player's ROM set and writes what the static analysis
+ *                 and the decompiled program are checked against: the instructions executed, the targets of the
+ *                 indirect jumps and calls, a hash of the board's memory each frame, and pictures of frames.
+ *
+ *    license:BSD-3-Clause
+ *
+ *    The board, after MAME's m92.cpp, m92_v.cpp and pic8259.cpp (BSD-3-Clause, see reference/mame/LICENSE):
+ *    - the V33 at 9 MHz: ROM 0x00000-0x9ffff, the bank 0xa0000-0xbffff (port 0x20), the ROM's mirror at 0xc0000,
+ *      VRAM 0xd0000, work RAM 0xe0000, sprites 0xf8000, palette 0xf8800, DMA 0xf9000, video control 0xf9800;
+ *    - the uPD71059 (an 8259) on its interrupt line: VBLANK IR0, the DMA's end IR1, the raster line IR2, the
+ *      sound program's answer IR3;
+ *    - the V35 at 14.318 MHz, its opcodes encrypted (MAME's leagueman table), the two latches between them;
+ *    - the YM2151 as far as the sound program sees it: its timers, their interrupt and its status. Neither it nor
+ *      the GA20 makes a sound here (the GA20's voices read as stopped): the reference is for the program.
+ *    The screen: 424 x 262 at 26.666666 MHz / 4, 320 x 240 shown (x 80-399, y 8-247); the CPUs run a quarter of
+ *    a line at a time, each to the same time.
+ *
+ *    m92ref [options]
+ *      --regions DIR        the regions tools/make_regions.py wrote (build/regions)
+ *      --frames N           frames to run (600)
+ *      --coverage FILE      the V33's instructions executed: CS:IP a line
+ *      --sound-coverage FILE  the V35's
+ *      --jumps FILE         the indirect jumps and calls taken: FROM -> TO a line
+ *      --hashes FILE        each frame at the start of VBLANK (line 248, where MAME ends a frame): the frame, a hash
+ *                           of the board's memory (work RAM, VRAM, sprites, palette), a hash of the work RAM alone
+ *                           (reference/mame_scripts/hashes.lua writes MAME's), the V33's CS:IP
+ *      --shot N FILE        a picture of frame N (PPM), as often as wanted
+ *      --coin N             a coin (slot 1) at frame N, as often as wanted
+ *      --start N            player 1's start held at frame N for 6 frames, as often as wanted
+ *      --hold N COUNT BITS  player 1 holds BITS (as runtime/include/m92/inputs.h) from frame N for COUNT frames
+ *      --service            the service mode switch on
+ *      --test N             the test switch held at frame N for 6 frames
+ *      --log                the cores' and the board's notes on stderr
+ *      --trail N            with --log: the V33's last N instructions (CS:IP SP DS0) after a core's note, when the
+ *                           game's error handler starts (0000:04B2: a divide error, BRK 3) and at the end
+ */
+#include "emu.h"
+#include "nec.h"
+#include "v25.h"
+
+extern "C" {
+#include "m92/inputs.h"
+}
+
+#include <algorithm>
+#include <fstream>
+#include <set>
+#include <tuple>
+
+extern const uint8_t leagueman_table[256];
+
+namespace {
+
+constexpr double MAIN_CLOCK = 9000000.0;
+constexpr double SOUND_CLOCK = 14318181.0;
+constexpr double YM_CLOCK = 14318181.0 / 4;
+constexpr double PIXEL_CLOCK = 26666666.0 / 4;
+constexpr int LINE_PIXELS = 424, LINES = 262;
+constexpr int VISIBLE_X = 80, VISIBLE_W = 320, VISIBLE_Y = 8, VISIBLE_H = 240;
+constexpr double LINE_TIME = LINE_PIXELS / PIXEL_CLOCK;
+constexpr int SLICES = 4;
+
+bool g_log = false;
+
+void note(const std::string &text)
+{
+	if (g_log)
+		std::fprintf(stderr, "%s", text.c_str());
+}
+
+// ---- the uPD71059, MAME's pic8259 (x86 mode as the V33 uses it) ----
+
+struct pic8259
+{
+	enum class state_t { ICW1, ICW2, ICW3, ICW4, READY };
+	std::function<void(int)> out_int;
+	state_t state = state_t::READY;
+	u8 isr = 0, irr = 0, irq_lines = 0, prio = 0, imr = 0, ocw3 = 0;
+	u8 level_trig_mode = 0, vector_size = 0, cascade = 0, icw4_needed = 0, base = 0, slave = 0;
+	u8 nested = 0, mode = 0, auto_eoi = 0, is_x86 = 0, vector_addr_low = 0, vector_addr_high = 0, master = 1;
+	int current_level = -1;
+
+	void reset()
+	{
+		state = state_t::READY;
+		isr = irr = irq_lines = prio = imr = ocw3 = 0;
+		level_trig_mode = vector_size = cascade = icw4_needed = base = slave = nested = mode = auto_eoi = is_x86 = 0;
+		vector_addr_low = vector_addr_high = 0;
+		current_level = -1;
+		master = 1;
+	}
+	// MAME's irq_timer_tick, which it runs at once (a timer of zero) after each change
+	void update()
+	{
+		for (int n = 0, irq = prio; n < 8; n++, irq = (irq + 1) & 7) {
+			const u8 mask = u8(1 << irq);
+			if ((isr & mask) && !(master && cascade && nested && (slave & mask)))
+				break;
+			if (state == state_t::READY && (irr & mask) && !(imr & mask)) {
+				current_level = irq;
+				out_int(1);
+				return;
+			}
+			if ((isr & mask) && master && cascade && nested && (slave & mask))
+				break;
+		}
+		current_level = -1;
+		out_int(0);
+	}
+	void set_irq_line(int irq, int line_state)
+	{
+		const u8 mask = u8(1 << irq);
+		if (line_state && !(irq_lines & mask)) {
+			irr |= mask;
+			irq_lines |= mask;
+		} else if (!line_state && (irq_lines & mask)) {
+			irq_lines &= u8(~mask);
+			irr &= u8(~mask);
+		}
+		update();
+	}
+	u8 acknowledge()
+	{
+		// x86 mode, as the game sets it (ICW4 bit 0); no slaves on this board
+		if (current_level != -1) {
+			const u8 mask = u8(1 << current_level);
+			if (!level_trig_mode && (!master || !(slave & mask)))
+				irr &= u8(~mask);
+			if (!auto_eoi)
+				isr |= mask;
+			const u8 vector = u8(current_level + base);
+			update();
+			return vector;
+		}
+		note("pic: spurious INTA\n");
+		return u8(base + 7);
+	}
+	u8 read(offs_t offset)
+	{
+		u8 data = 0;
+		if (offset == 0) {
+			if (ocw3 & 0x04) {
+				if (current_level != -1) {
+					data = u8(0x80 | current_level);
+					if (!level_trig_mode && (!master || !BIT(slave, current_level)))
+						irr &= u8(~(1 << current_level));
+					if (!auto_eoi)
+						isr |= u8(1 << current_level);
+					update();
+				}
+				ocw3 &= 0xfb;
+			} else
+				data = (ocw3 & 0x01) ? u8(isr & ~imr) : irr;
+		} else
+			data = imr;
+		return data;
+	}
+	void write(offs_t offset, u8 data)
+	{
+		note(string_format("pic: write %d = %02x\n", int(offset), data));
+		if (offset == 0) {
+			if (data & 0x10) {
+				imr = isr = slave = 0;
+				level_trig_mode = (data & 0x08) ? 1 : 0;
+				vector_size = (data & 0x04) ? 1 : 0;
+				cascade = (data & 0x02) ? 0 : 1;
+				icw4_needed = (data & 0x01) ? 1 : 0;
+				vector_addr_low = data & 0xe0;
+				state = state_t::ICW2;
+				current_level = -1;
+				irr = level_trig_mode ? irq_lines : 0;
+				out_int(0);
+			} else if (state == state_t::READY) {
+				if ((data & 0x98) == 0x08) {
+					if (BIT(data, 1))
+						ocw3 = u8((ocw3 & 0xfe) | (data & 0x01));
+					if (BIT(data, 2))
+						ocw3 |= 0x04;
+					if (BIT(data, 6))
+						ocw3 = u8((ocw3 & 0xdf) | (data & 0x20));
+				} else if ((data & 0x18) == 0x00) {
+					int n = data & 7;
+					u8 mask = u8(1 << n);
+					switch (data & 0xe0) {
+					case 0x00: prio = 0; break;
+					case 0x20:
+						for (n = 0, mask = u8(1 << prio); n < 8; n++, mask = u8((mask << 1) | (mask >> 7)))
+							if (isr & mask) { isr &= u8(~mask); break; }
+						break;
+					case 0x40: break;
+					case 0x60: if (isr & mask) isr &= u8(~mask); break;
+					case 0x80: prio = (prio + 1) & 7; break;
+					case 0xa0:
+						for (n = 0, mask = u8(1 << prio); n < 8; n++, mask = u8((mask << 1) | (mask >> 7)))
+							if (isr & mask) { isr &= u8(~mask); prio = (prio + 1) & 7; break; }
+						break;
+					case 0xc0: prio = (n + 1) & 7; break;
+					case 0xe0: if (isr & mask) { isr &= u8(~mask); prio = (n + 1) & 7; } break;
+					}
+				}
+			}
+		} else {
+			switch (state) {
+			case state_t::ICW1: break;
+			case state_t::ICW2:
+				base = data & 0xf8;
+				vector_addr_high = data;
+				state = cascade ? state_t::ICW3 : (icw4_needed ? state_t::ICW4 : state_t::READY);
+				break;
+			case state_t::ICW3:
+				slave = data;
+				state = icw4_needed ? state_t::ICW4 : state_t::READY;
+				break;
+			case state_t::ICW4:
+				nested = (data & 0x10) ? 1 : 0;
+				mode = (data >> 2) & 3;
+				auto_eoi = (data & 0x02) ? 1 : 0;
+				is_x86 = (data & 0x01) ? 1 : 0;
+				state = state_t::READY;
+				break;
+			case state_t::READY:
+				imr = data;
+				break;
+			}
+		}
+		update();
+	}
+};
+
+// ---- a latch between the CPUs, MAME's generic_latch_8 ----
+
+struct latch8
+{
+	u8 data = 0;
+	bool pending = false;
+	bool separate_acknowledge = false;
+	std::function<void(int)> pending_changed;
+	void write(u8 value)
+	{
+		data = value;
+		set_pending(true);
+	}
+	u8 read()
+	{
+		if (!separate_acknowledge)
+			set_pending(false);
+		return data;
+	}
+	void acknowledge() { set_pending(false); }
+	void set_pending(bool value)
+	{
+		if (pending != value) {
+			pending = value;
+			if (pending_changed)
+				pending_changed(value ? 1 : 0);
+		}
+	}
+};
+
+// ---- the YM2151's timers, interrupt and status ----
+
+struct ym2151_timers
+{
+	u8 address = 0;
+	u16 timer_a = 0;
+	u8 timer_b = 0, control = 0, status = 0;
+	double expire_a = INFINITY, expire_b = INFINITY, busy_until = 0;
+	std::function<void(int)> irq;
+	bool irq_state = false;
+
+	double period_a() const { return 64.0 * (1024 - timer_a) / YM_CLOCK; }
+	double period_b() const { return 1024.0 * (256 - timer_b) / YM_CLOCK; }
+	void update_irq()
+	{
+		const bool state = (status & 0x03) != 0;
+		if (state != irq_state) {
+			irq_state = state;
+			irq(state ? ASSERT_LINE : CLEAR_LINE);
+		}
+	}
+	void write(int offset, u8 data, double now)
+	{
+		if (offset == 0) {
+			address = data;
+			return;
+		}
+		busy_until = now + 64.0 / YM_CLOCK;
+		switch (address) {
+		case 0x10: timer_a = u16((timer_a & 0x003) | (data << 2)); break;
+		case 0x11: timer_a = u16((timer_a & 0x3fc) | (data & 3)); break;
+		case 0x12: timer_b = data; break;
+		case 0x14: {
+			const u8 old = control;
+			control = data;
+			if ((data & 0x01) && !(old & 0x01))
+				expire_a = now + period_a();
+			else if (!(data & 0x01))
+				expire_a = INFINITY;
+			if ((data & 0x02) && !(old & 0x02))
+				expire_b = now + period_b();
+			else if (!(data & 0x02))
+				expire_b = INFINITY;
+			if (data & 0x10)
+				status &= u8(~0x01);
+			if (data & 0x20)
+				status &= u8(~0x02);
+			update_irq();
+			break;
+		}
+		default: break;
+		}
+	}
+	u8 read(double now) const { return u8(status | (now < busy_until ? 0x80 : 0)); }
+	double next() const { return std::min(expire_a, expire_b); }
+	void run_to(double now)
+	{
+		while (expire_a <= now) {
+			if (control & 0x04)
+				status |= 0x01;
+			expire_a += period_a();
+		}
+		while (expire_b <= now) {
+			if (control & 0x08)
+				status |= 0x02;
+			expire_b += period_b();
+		}
+		update_irq();
+	}
+};
+
+std::vector<u8> load(const std::string &path, size_t size)
+{
+	std::ifstream file(path, std::ios::binary);
+	if (!file)
+		fatalerror("can't read %s (tools/make_regions.py writes it)", path.c_str());
+	std::vector<u8> data((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+	if (data.size() != size)
+		fatalerror("%s: %zu bytes, not %zu", path.c_str(), data.size(), size);
+	return data;
+}
+
+u64 fnv(u64 hash, const void *data, size_t size)
+{
+	const u8 *bytes = static_cast<const u8 *>(data);
+	for (size_t i = 0; i < size; i++)
+		hash = (hash ^ bytes[i]) * 0x100000001b3ULL;
+	return hash;
+}
+
+// ---- the board ----
+
+struct board
+{
+	machine_config config;
+	v33_device main{ config, "maincpu", nullptr, u32(MAIN_CLOCK) };
+	v35_device sound{ config, "soundcpu", nullptr, u32(SOUND_CLOCK) };
+	pic8259 pic;
+	latch8 soundlatch, soundlatch2;
+	ym2151_timers ym;
+
+	std::vector<u8> rom, sound_rom, tiles, sprites;
+	std::vector<u16> work_ram = std::vector<u16>(0x8000), vram = std::vector<u16>(0x8000);
+	std::vector<u16> sound_ram = std::vector<u16>(0x2000);
+	std::vector<u16> spriteram = std::vector<u16>(0x800), spriteram_buffer = std::vector<u16>(0x400);
+	std::vector<u16> paletteram = std::vector<u16>(0x1000), palette = std::vector<u16>(0x2000);
+	u16 dmacontrol[8] = {}, videocontrol = 0, pf_control[3][4] = {}, pf_master_control[4] = {};
+	int bank = 0, raster_irq_position = 0;
+	int dma_busy = 1;
+	double dma_done_at = INFINITY;
+	bool sound_held = false;
+	u16 ga20_regs[0x20] = {};
+
+	m92_ports ports{};
+
+	u64 main_clocks = 0, sound_clocks = 0;
+	double now = 0;     // the board's time: the start of the slice running
+
+	// what the reference writes
+	std::set<u32> main_executed, sound_executed;
+	std::map<std::pair<u32, u32>, u64> jumps;
+	u32 previous_main = 0xffffffff;
+	bool interrupted = false;
+	std::vector<u64> recent = std::vector<u64>(1);    // the V33's last instructions (--trail), CS:IP, SP, DS0
+	size_t recent_next = 0;
+	bool error_noted = false;
+	std::array<u32, 256> sound_recent{};
+	size_t sound_recent_next = 0;
+	std::function<u32()> main_ps, sound_ps, main_sp, main_ss, main_ds;
+
+	board()
+	{
+		pic.out_int = [this](int state) { main.set_input_line(0, state); };
+		soundlatch.separate_acknowledge = true;
+		soundlatch.pending_changed = [this](int state) { sound.set_input_line(NEC_INPUT_LINE_INTP1, state); };
+		soundlatch2.pending_changed = [this](int state) { pic.set_irq_line(3, state); };
+		ym.irq = [this](int state) { sound.set_input_line(NEC_INPUT_LINE_INTP0, state); };
+	}
+
+	// ---- the V33's memory ----
+
+	u16 main_read(offs_t address, u16 mask)
+	{
+		address &= 0xffffe;
+		if (address < 0xa0000)
+			return rom_word(address);
+		if (address < 0xc0000)
+			return rom_word(0x80000 + bank * 0x20000 + (address - 0xa0000));
+		if (address < 0xd0000)
+			return rom_word(address - 0xc0000);
+		if (address < 0xe0000)
+			return vram[(address - 0xd0000) >> 1];
+		if (address < 0xf0000)
+			return work_ram[(address - 0xe0000) >> 1];
+		if (address >= 0xffff0)
+			return rom_word(0x7fff0 + (address - 0xffff0));
+		if (address >= 0xf8000 && address < 0xf8800) {
+			const offs_t offset = (address - 0xf8000) >> 1;
+			return BIT(dmacontrol[1], 0) ? spriteram_buffer[offset & 0x3ff] : spriteram[offset | (videocontrol << 10 & 0x400)];
+		}
+		if (address >= 0xf8800 && address < 0xf9000) {
+			const offs_t offset = (address - 0xf8800) >> 1;
+			return BIT(dmacontrol[1], 1) ? palette[offset | (videocontrol << 2 & 0x1c00)]
+			                             : paletteram[offset | (videocontrol << 9 & 0xc00)];
+		}
+		// unmapped, the DMA and video control included (write only): MAME's unmapped value, 0
+		(void)mask;
+		note(string_format("main: read %05x unmapped\n", address));
+		return 0;
+	}
+	void main_write(offs_t address, u16 data, u16 mem_mask)
+	{
+		address &= 0xffffe;
+		auto combine = [&](u16 &target) { target = u16((target & ~mem_mask) | (data & mem_mask)); };
+		if (address >= 0xd0000 && address < 0xe0000)
+			return combine(vram[(address - 0xd0000) >> 1]);
+		if (address >= 0xe0000 && address < 0xf0000)
+			return combine(work_ram[(address - 0xe0000) >> 1]);
+		if (address >= 0xf8000 && address < 0xf8800) {
+			const offs_t offset = (address - 0xf8000) >> 1;
+			return combine(BIT(dmacontrol[1], 0) ? spriteram_buffer[offset & 0x3ff] : spriteram[offset | (videocontrol << 10 & 0x400)]);
+		}
+		if (address >= 0xf8800 && address < 0xf9000) {
+			const offs_t offset = (address - 0xf8800) >> 1;
+			return combine(BIT(dmacontrol[1], 1) ? palette[offset | (videocontrol << 2 & 0x1c00)]
+			                                    : paletteram[offset | (videocontrol << 9 & 0xc00)]);
+		}
+		if (address >= 0xf9000 && address < 0xf9010)
+			return dmacontrol_w((address - 0xf9000) >> 1, data, mem_mask);
+		if (address >= 0xf9800 && address < 0xf9802) {
+			combine(videocontrol);
+			return;
+		}
+		note(string_format("main: write %05x = %04x & %04x, unmapped\n", address, data, mem_mask));
+	}
+	u16 rom_word(offs_t offset) const { return u16(rom[offset] | rom[offset + 1] << 8); }
+
+	void dmacontrol_w(offs_t offset, u16 data, u16 mem_mask)
+	{
+		dmacontrol[offset] = u16((dmacontrol[offset] & ~mem_mask) | (data & mem_mask));
+		if (offset != 4)
+			return;
+		int clocks = 0x400;
+		const int src_palbank = videocontrol << 6 & 0xc00;
+		const int dest_palbank = dmacontrol[2] << 2 & 0x1c00;
+		for (int i = 0; i < 0x400; i++)
+			palette[i | dest_palbank] = paletteram[i | src_palbank];
+		std::fill(spriteram_buffer.begin(), spriteram_buffer.end(), 0);
+		if (dmacontrol[0] & 0xff) {
+			const int amount = (0x100 - (dmacontrol[0] & 0xff)) * 4;
+			clocks += amount;
+			sprite_dma(amount);
+		}
+		dma_done_at = now + clocks / (2 * PIXEL_CLOCK);
+		dma_busy = 0;
+		pic.set_irq_line(1, 0);
+	}
+	void sprite_dma(int amount)
+	{
+		const u16 src_objbank = u16(videocontrol << 7 & 0x400);
+		const u16 *source = &spriteram[src_objbank];
+		int dest_offs = 0;
+		const bool sort = BIT(dmacontrol[2], 0);
+		const bool skip_layer7 = !BIT(dmacontrol[2], 3);
+		for (int layer = 0; layer < 8; layer++) {
+			for (int offs = 0, numcols = 0; offs < 0x400; offs += 4 * numcols) {
+				const int curlayer = (source[offs] >> 13) & 7;
+				numcols = 1 << ((source[offs] >> 11) & 3);
+				if ((!sort || layer == curlayer) && !(curlayer == 7 && skip_layer7)) {
+					for (int i = 0; i < 4; i++)
+						spriteram_buffer[(dest_offs + i) & 0x3ff] = source[(offs + i) & 0x3ff];
+					dest_offs += 4 * numcols;
+					if (dest_offs >= amount)
+						return;
+				}
+			}
+			if (layer == 6 && skip_layer7)
+				return;
+		}
+	}
+
+	// ---- the V33's ports ----
+
+	u8 main_in(offs_t port)
+	{
+		port &= 0xffff;
+		const u16 coins = u16((ports.coins_dsw3 & ~0x80) | (dma_busy ? 0x80 : 0));
+		switch (port) {
+		case 0x00: return u8(ports.p1_p2);
+		case 0x01: return u8(ports.p1_p2 >> 8);
+		case 0x02: return u8(coins);
+		case 0x03: return u8(coins >> 8);
+		case 0x04: return u8(ports.dsw);
+		case 0x05: return u8(ports.dsw >> 8);
+		case 0x06: return u8(ports.p3_p4);
+		case 0x07: return u8(ports.p3_p4 >> 8);
+		case 0x08: return soundlatch2.read();
+		case 0x09: return 0;     // unmapped, the high byte of the word the game reads at 0x08
+		case 0x40: case 0x42: return pic.read((port - 0x40) >> 1);
+		default:
+			note(string_format("main: in %04x unmapped\n", port));
+			return 0;
+		}
+	}
+	void main_out(offs_t port, u16 data, u16 mem_mask)
+	{
+		port &= 0xfffe;
+		const u8 low = u8(data), high = u8(data >> 8);
+		auto combine = [&](u16 &target) { target = u16((target & ~mem_mask) | (data & mem_mask)); };
+		if (port == 0x00) {
+			if (mem_mask & 0x00ff) {
+				note(string_format("main: sound command %02x\n", low));
+				soundlatch.write(low);
+			}
+		} else if (port == 0x02) {
+			// the coin counters
+		} else if (port == 0x20) {
+			if (mem_mask & 0x00ff) {
+				bank = (low & 0x06) >> 1;
+				if (low & 0xf9)
+					note(string_format("main: bankswitch %02x\n", low));
+			}
+		} else if (port == 0x40 || port == 0x42) {
+			if (mem_mask & 0x00ff)
+				pic.write((port - 0x40) >> 1, low);
+		} else if (port >= 0x80 && port < 0x98) {
+			combine(pf_control[(port - 0x80) >> 3][((port - 0x80) >> 1) & 3]);
+		} else if (port >= 0x98 && port < 0xa0) {
+			master_control_w((port - 0x98) >> 1, data, mem_mask);
+		} else if (port == 0xc0) {
+			// MAME: sound_reset_w(u16 data), the data as the bus has it
+			const u16 value = u16(data & mem_mask);
+			note(string_format("main: sound reset port %04x & %04x\n", data, mem_mask));
+			set_sound_reset(value == 0);
+		} else
+			note(string_format("main: out %04x = %04x & %04x, unmapped\n", port, data, mem_mask));
+		(void)high;
+	}
+	void master_control_w(offs_t offset, u16 data, u16 mem_mask)
+	{
+		pf_master_control[offset] = u16((pf_master_control[offset] & ~mem_mask) | (data & mem_mask));
+		if (offset == 3) {
+			raster_irq_position = (pf_master_control[3] & 0x1ff) - 128;
+			pic.set_irq_line(2, 0);
+		}
+	}
+	void set_sound_reset(bool held)
+	{
+		if (held && !sound_held)
+			sound.reset();
+		sound_held = held;
+	}
+
+	// ---- the V35's memory ----
+
+	u16 sound_read(offs_t address)
+	{
+		address &= 0xffffe;
+		if (address < 0x20000)
+			return u16(sound_rom[address] | sound_rom[address + 1] << 8);
+		if (address >= 0xa0000 && address < 0xa4000)
+			return sound_ram[(address - 0xa0000) >> 1];
+		if (address >= 0xa8000 && address < 0xa8040) {
+			const int reg = (address - 0xa8000) >> 1;
+			return (reg & 7) == 7 ? 0x00 : 0x00;     // a voice's status: stopped
+		}
+		if (address == 0xa8040 || address == 0xa8042)
+			return ym.read(now);
+		if (address == 0xa8044) {
+			note(string_format("sound: latch read %02x\n", soundlatch.data));
+			return soundlatch.read();
+		}
+		if (address >= 0xffff0)
+			return u16(sound_rom[0x1fff0 + (address - 0xffff0)] | sound_rom[0x1fff0 + (address - 0xffff0) + 1] << 8);
+		note(string_format("sound: read %05x unmapped\n", address));
+		return 0;
+	}
+	void sound_write(offs_t address, u16 data, u16 mem_mask)
+	{
+		address &= 0xffffe;
+		if (address >= 0xa0000 && address < 0xa4000) {
+			u16 &target = sound_ram[(address - 0xa0000) >> 1];
+			target = u16((target & ~mem_mask) | (data & mem_mask));
+			return;
+		}
+		if (!(mem_mask & 0x00ff))
+			return;     // the chips sit on the low byte
+		const u8 value = u8(data);
+		if (address >= 0xa8000 && address < 0xa8040)
+			ga20_regs[(address - 0xa8000) >> 1] = value;
+		else if (address == 0xa8040 || address == 0xa8042)
+			ym.write((address - 0xa8040) >> 1, value, now);
+		else if (address == 0xa8044)
+			soundlatch.acknowledge();
+		else if (address == 0xa8046) {
+			note(string_format("sound: answer %02x\n", value));
+			soundlatch2.write(value);
+		}
+		else
+			note(string_format("sound: write %05x = %02x, unmapped\n", address, value));
+	}
+
+	// ---- setting up ----
+
+	void start(const std::string &regions)
+	{
+		rom = load(regions + "/rom.bin", 0x100000);
+		sound_rom = load(regions + "/sound.bin", 0x20000);
+		tiles = load(regions + "/tiles.bin", 0x200000);
+		sprites = load(regions + "/sprites.bin", 0x400000);
+
+		attach(main.space(AS_PROGRAM), [this](offs_t a, u16 m) { return main_read(a, m); },
+		       [this](offs_t a, u16 d, u16 m) { main_write(a, d, m); });
+		address_space &io = main.space(AS_IO);
+		io.r8 = [this](offs_t a) { return main_in(a); };
+		io.r16 = [this](offs_t a) { return u16(main_in(a) | main_in(a + 1) << 8); };
+		io.w8 = [this](offs_t a, u8 d) { main_out(a, u16(d << ((a & 1) * 8)), (a & 1) ? 0xff00 : 0x00ff); };
+		io.w16 = [this](offs_t a, u16 d) { main_out(a, d, 0xffff); };
+		attach(sound.space(AS_PROGRAM), [this](offs_t a, u16) { return sound_read(a); },
+		       [this](offs_t a, u16 d, u16 m) { sound_write(a, d, m); });
+		address_space &sound_io = sound.space(AS_IO);
+		sound_io.r8 = [this](offs_t a) { note(string_format("sound: in %04x\n", a)); return u8(0); };
+		sound_io.r16 = [this](offs_t a) { note(string_format("sound: in %04x\n", a)); return u16(0); };
+		sound_io.w8 = [this](offs_t a, u8 d) { note(string_format("sound: out %04x = %02x\n", a, d)); };
+		sound_io.w16 = [this](offs_t a, u16 d) { note(string_format("sound: out %04x = %04x\n", a, d)); };
+
+		sound.set_decryption_table(leagueman_table);
+		main.log_handler = [this](const std::string &text) { note("main: " + text); write_trail(); };
+		sound.log_handler = [](const std::string &text) { note("sound: " + text); };
+		main.irq_acknowledge = [this](int) { interrupted = true; return int(pic.acknowledge()); };
+		sound.irq_acknowledge = [](int) { return 0; };
+		main.instruction_hook = [this](offs_t pc) { main_instruction(pc); };
+		sound.instruction_hook = [this](offs_t pc) {
+			const u32 cs = sound_ps();
+			sound_executed.insert(cs << 16 | ((pc - (cs << 4)) & 0xffff));
+			sound_recent[sound_recent_next++ % sound_recent.size()] = cs << 16 | ((pc - (cs << 4)) & 0xffff);
+		};
+
+		main.start();
+		sound.start();
+		main_ps = main.state_reader(NEC_PS);
+		main_sp = main.state_reader(NEC_SP);
+		main_ss = main.state_reader(NEC_SS);
+		main_ds = main.state_reader(NEC_DS0);
+		sound_ps = sound.state_reader(V25_PS);
+		pic.reset();
+		main.reset();
+		sound.reset();
+		dma_busy = 1;     // MAME's machine_reset
+	}
+	template <typename Read, typename Write>
+	static void attach(address_space &space, Read read, Write write)
+	{
+		space.r8 = [read](offs_t a) { return u8(read(a & ~1u, (a & 1) ? 0xff00 : 0x00ff) >> ((a & 1) * 8)); };
+		space.r16 = [read](offs_t a) {
+			if (a & 1)
+				return u16((read(a & ~1u, 0xff00) >> 8) | (read(a + 1, 0x00ff) << 8));
+			return read(a, 0xffff);
+		};
+		space.w8 = [write](offs_t a, u8 d) { write(a & ~1u, u16(d << ((a & 1) * 8)), (a & 1) ? 0xff00 : 0x00ff); };
+		space.w16 = [write](offs_t a, u16 d) {
+			if (a & 1) {
+				write(a & ~1u, u16(d << 8), 0xff00);
+				write(a + 1, u16(d >> 8), 0x00ff);
+			} else
+				write(a, d, 0xffff);
+		};
+	}
+
+	// ---- what the reference records ----
+
+	static constexpr u32 ERROR_HANDLER = 0x000004b2;     // 0000:04B2, the IVT's vectors 0, 3 and 122
+
+	// the V33's last instructions (--trail N), a line each: CS:IP SP DS0
+	void write_trail()
+	{
+		if (recent.size() <= 1)
+			return;
+		std::string text = "main: the last instructions (CS:IP SP DS0)\n";
+		for (size_t i = 0; i < recent.size(); i++) {
+			const u64 at = recent[(recent_next + i) % recent.size()];
+			if (at)
+				text += string_format("  %04X:%04X %04X %04X\n", u32(at >> 16) & 0xffff, u32(at) & 0xffff,
+				                      u32(at >> 32) & 0xffff, u32(at >> 48));
+		}
+		note(text);
+	}
+
+	bool indirect(u32 linear)
+	{
+		// FF /2 .. /5 (CALL, CALLF, BR, BRF through memory or a register), past the prefixes
+		for (int i = 0; i < 6; i++) {
+			const u8 op = u8(main_read((linear + i) & 0xffffe, 0xffff) >> (((linear + i) & 1) * 8));
+			switch (op) {
+			case 0x26: case 0x2e: case 0x36: case 0x3e: case 0xf0: case 0xf2: case 0xf3: case 0x64: case 0x65:
+				continue;
+			case 0xff: {
+				const u8 modrm = u8(main_read((linear + i + 1) & 0xffffe, 0xffff) >> (((linear + i + 1) & 1) * 8));
+				const int reg = (modrm >> 3) & 7;
+				return reg >= 2 && reg <= 5;
+			}
+			default:
+				return false;
+			}
+		}
+		return false;
+	}
+	void main_instruction(offs_t pc)
+	{
+		const u32 cs = main_ps();
+		const u32 here = cs << 16 | ((pc - (cs << 4)) & 0xffff);
+		main_executed.insert(here);
+		if (here == ERROR_HANDLER && g_log && !error_noted) {
+			error_noted = true;
+			note("main: the game's error handler (vectors 0, 3, 122)\n");
+			write_trail();
+		}
+		recent[recent_next++ % recent.size()] = u64(here) | u64(main_sp()) << 32 | u64(main_ds()) << 48;
+		if (previous_main != 0xffffffff && !interrupted) {
+			const u32 from = previous_main;
+			const u32 linear = ((from >> 16) << 4) + (from & 0xffff);
+			if (indirect(linear & 0xfffff))
+				jumps[{ from, here }]++;
+		}
+		interrupted = false;
+		previous_main = here;
+	}
+
+	// ---- running ----
+
+	void scanline(int line)
+	{
+		pic.set_irq_line(2, line == raster_irq_position ? 1 : 0);
+		pic.set_irq_line(0, line == VISIBLE_Y + VISIBLE_H ? 1 : 0);
+	}
+	void run_to(double until)
+	{
+		// the board's events first, at the slice's start
+		if (dma_done_at <= now) {
+			dma_done_at = INFINITY;
+			dma_busy = 1;
+			pic.set_irq_line(1, 1);
+		}
+		ym.run_to(now);
+
+		const u64 main_target = u64(until * MAIN_CLOCK);
+		while (main_clocks < main_target) {
+			const u64 ran = main.run_clocks(main_target - main_clocks);
+			if (ran == 0)
+				break;
+			main_clocks += ran;
+		}
+		const u64 sound_target = u64(until * SOUND_CLOCK);
+		if (sound_held)
+			sound_clocks = sound_target;
+		while (sound_clocks < sound_target) {
+			sound.set_local_time(attotime(double(sound_clocks) / SOUND_CLOCK));
+			sound.fire_timers();
+			const double timer = sound.next_timer().as_double();
+			u64 target = sound_target;
+			if (timer * SOUND_CLOCK < double(target))
+				target = std::max(sound_clocks + 1, u64(timer * SOUND_CLOCK));
+			const u64 ran = sound.run_clocks(target - sound_clocks);
+			if (ran == 0) {
+				sound_clocks = target;     // less than a cycle of its clock: it waits
+				continue;
+			}
+			sound_clocks += ran;
+		}
+		sound.set_local_time(attotime(double(sound_clocks) / SOUND_CLOCK));
+		sound.fire_timers();
+		now = until;
+	}
+	// a frame's lines; at the start of VBLANK (line 248, where MAME ends its frames) 'at_vblank' runs
+	void frame(u64 index, const std::function<void()> &at_vblank)
+	{
+		for (int line = 0; line < LINES; line++) {
+			if (line == VISIBLE_Y + VISIBLE_H && at_vblank)
+				at_vblank();
+			scanline(line);
+			const double start = double(index * LINES + line) * LINE_TIME;
+			for (int slice = 1; slice <= SLICES; slice++)
+				run_to(start + LINE_TIME * slice / SLICES);
+		}
+	}
+
+	u64 ram_hash() const { return fnv(0xcbf29ce484222325ULL, work_ram.data(), work_ram.size() * 2); }
+	u64 hash() const
+	{
+		u64 h = 0xcbf29ce484222325ULL;
+		h = fnv(h, work_ram.data(), work_ram.size() * 2);
+		h = fnv(h, vram.data(), vram.size() * 2);
+		h = fnv(h, spriteram_buffer.data(), spriteram_buffer.size() * 2);
+		h = fnv(h, palette.data(), palette.size() * 2);
+		return h;
+	}
+
+	// ---- a picture, to see what the board shows (no priorities: the layers back to front, then the sprites) ----
+
+	int tile_pen(u32 code, int x, int y) const
+	{
+		const size_t quarter = tiles.size() / 4;
+		const size_t byte = (code % (quarter / 8)) * 8 + y;
+		int pen = 0;
+		for (int plane = 0; plane < 4; plane++)
+			pen |= ((tiles[quarter * plane + byte] >> (7 - x)) & 1) << plane;
+		return pen;
+	}
+	int sprite_pen(u32 code, int x, int y) const
+	{
+		const size_t quarter = sprites.size() / 4;
+		const size_t byte = (code % (quarter / 32)) * 32 + y + (x >= 8 ? 16 : 0);
+		int pen = 0;
+		for (int plane = 0; plane < 4; plane++)
+			pen |= ((sprites[quarter * plane + byte] >> (7 - (x & 7))) & 1) << plane;
+		return pen;
+	}
+	void picture(const std::string &path) const
+	{
+		note(string_format("video: master %04x %04x %04x %04x video %04x dma %04x %04x %04x, palette %zu set, "
+		                   "pf scroll %04x/%04x %04x/%04x %04x/%04x\n",
+		                   pf_master_control[0], pf_master_control[1], pf_master_control[2], pf_master_control[3],
+		                   videocontrol, dmacontrol[0], dmacontrol[1], dmacontrol[2],
+		                   size_t(std::count_if(palette.begin(), palette.end(), [](u16 c) { return c != 0; })),
+		                   pf_control[0][0], pf_control[0][2], pf_control[1][0], pf_control[1][2], pf_control[2][0],
+		                   pf_control[2][2]));
+		std::vector<u16> screen(size_t(512) * 256, 0);
+		for (int layer = 2; layer >= 0; layer--) {
+			const u16 control = pf_master_control[layer];
+			if (control & 0x10)
+				continue;
+			const bool wide = control & 0x04;
+			const int columns = wide ? 128 : 64;
+			const int vram_base = (control & 3) * 0x2000;
+			const int dx = 2 * layer - (wide ? 256 : 0);
+			for (int y = VISIBLE_Y; y < VISIBLE_Y + VISIBLE_H; y++) {
+				const int sy = (y + pf_control[layer][0] - 128) & 511;
+				int scroll = pf_control[layer][2];
+				if (control & 0x40)
+					scroll = vram[(0xf400 + 0x400 * layer) / 2 + sy];
+				for (int x = VISIBLE_X; x < VISIBLE_X + VISIBLE_W; x++) {
+					const int sx = (x + scroll + dx) & (columns * 8 - 1);
+					const int index = 2 * ((sy >> 3) * columns + (sx >> 3)) + vram_base;
+					const u16 attrib = vram[(index + 1) & 0x7fff];
+					const u32 code = vram[index & 0x7fff] + ((attrib & 0x8000u) << 1);
+					const int color = (attrib & 0x7f) | (videocontrol >> 7 & 0x180);
+					int px = sx & 7, py = sy & 7;
+					if (attrib & 0x200) px = 7 - px;
+					if (attrib & 0x400) py = 7 - py;
+					const int pen = tile_pen(code, px, py);
+					if (pen || layer == 2)
+						screen[size_t(y) * 512 + x] = u16(color * 16 + pen);
+				}
+			}
+		}
+		const bool pri_enabled = BIT(videocontrol, 13);
+		const int cmask = pri_enabled ? 0x7f : 0xff;
+		const int chigh = BIT(videocontrol, 15) ? 0x100 : 0;
+		if (!BIT(videocontrol, 7))
+			for (int offs = 0; offs < 0x400;) {
+				const u16 *s = &spriteram_buffer[offs];
+				int x = s[3] & 0x1ff, y = s[0] & 0x1ff;
+				const int code = s[1], color = (s[2] & cmask) | chigh;
+				const int flipx = (s[2] >> 8) & 1, flipy = (s[2] >> 9) & 1;
+				const int numcols = 1 << ((s[0] >> 11) & 3), numrows = 1 << ((s[0] >> 9) & 3);
+				offs += 4 * numcols;
+				x = (x - 16) & 0x1ff;
+				y = 384 - 16 - y;
+				if (flipx) x += 16 * (numcols - 1);
+				for (int col = 0; col < numcols; col++) {
+					int s_ptr = 8 * col + (flipy ? 0 : numrows - 1);
+					for (int row = 0; row < numrows; row++) {
+						for (int wrap = 0; wrap < 2; wrap++)
+							for (int py = 0; py < 16; py++)
+								for (int px = 0; px < 16; px++) {
+									const int dx = x - wrap * 512 + px, dy = y - row * 16 + py;
+									if (dx < 0 || dx >= 512 || dy < 0 || dy >= 256)
+										continue;
+									const int pen = sprite_pen(u32(code + s_ptr), flipx ? 15 - px : px, flipy ? 15 - py : py);
+									if (pen)
+										screen[size_t(dy) * 512 + dx] = u16(color * 16 + pen);
+								}
+						s_ptr += flipy ? 1 : -1;
+					}
+					x += flipx ? -16 : 16;
+				}
+			}
+		std::ofstream file(path, std::ios::binary);
+		file << "P6\n" << VISIBLE_W << " " << VISIBLE_H << "\n255\n";
+		for (int y = VISIBLE_Y; y < VISIBLE_Y + VISIBLE_H; y++)
+			for (int x = VISIBLE_X; x < VISIBLE_X + VISIBLE_W; x++) {
+				const u16 colour = palette[screen[size_t(y) * 512 + x] & 0x1fff];
+				const u8 rgb[3] = { u8((colour & 0x1f) * 255 / 31), u8((colour >> 5 & 0x1f) * 255 / 31),
+				                    u8((colour >> 10 & 0x1f) * 255 / 31) };
+				file.write(reinterpret_cast<const char *>(rgb), 3);
+			}
+	}
+};
+
+std::string address_text(u32 address) { return string_format("%04X:%04X", address >> 16, address & 0xffff); }
+
+} // namespace
+
+int main(int argc, char **argv)
+{
+	std::string regions = "build/regions", coverage, sound_coverage, jumps_path, hashes_path;
+	u64 frames = 600;
+	std::multimap<u64, std::string> shots;
+	std::set<u64> coins, starts, tests;
+	std::vector<std::tuple<u64, u64, u8>> holds;
+	bool service = false;
+	size_t trail = 0;
+	for (int i = 1; i < argc; i++) {
+		const std::string option = argv[i];
+		auto next = [&]() -> std::string {
+			if (i + 1 >= argc) {
+				std::fprintf(stderr, "%s: a value is missing\n", option.c_str());
+				std::exit(2);
+			}
+			return argv[++i];
+		};
+		if (option == "--regions") regions = next();
+		else if (option == "--frames") frames = std::stoull(next());
+		else if (option == "--coverage") coverage = next();
+		else if (option == "--sound-coverage") sound_coverage = next();
+		else if (option == "--jumps") jumps_path = next();
+		else if (option == "--hashes") hashes_path = next();
+		else if (option == "--shot") { const u64 n = std::stoull(next()); shots.emplace(n, next()); }
+		else if (option == "--coin") coins.insert(std::stoull(next()));
+		else if (option == "--start") starts.insert(std::stoull(next()));
+		else if (option == "--test") tests.insert(std::stoull(next()));
+		else if (option == "--hold") {
+			const u64 n = std::stoull(next()), count = std::stoull(next());
+			holds.emplace_back(n, count, u8(std::stoul(next(), nullptr, 0)));
+		}
+		else if (option == "--service") service = true;
+		else if (option == "--log") g_log = true;
+		else if (option == "--trail") trail = std::stoull(next());
+		else {
+			std::fprintf(stderr, "unknown option %s (see the head of reference/m92ref.cpp)\n", option.c_str());
+			return 2;
+		}
+	}
+
+	try {
+		auto machine = std::make_unique<board>();
+		board &m = *machine;
+		m.start(regions);
+		if (trail)
+			m.recent.assign(trail, 0);
+
+		m92_controls controls;
+		m92_coins coin_state;
+		m92_controls_init(&controls);
+		m92_coins_init(&coin_state);
+		controls.service_mode = service;
+		std::FILE *hashes = hashes_path.empty() ? nullptr : std::fopen(hashes_path.c_str(), "w");
+
+		for (u64 f = 0; f < frames; f++) {
+			if (coins.count(f))
+				m92_coin_insert(&coin_state, 0);
+			auto within = [&](const std::set<u64> &at) {
+				for (u64 s : at)
+					if (f >= s && f < s + 6)
+						return true;
+				return false;
+			};
+			controls.start[0] = within(starts);
+			controls.test = within(tests);
+			controls.player[0] = 0;
+			for (auto &[at, count, bits] : holds)
+				if (f >= at && f < at + count)
+					controls.player[0] |= bits;
+			m.ports = m92_inputs_frame(&controls, &coin_state, m.dma_busy != 0);
+			m.frame(f, [&]() {
+				if (hashes)
+					std::fprintf(hashes, "%llu %016llx %016llx %04X:%04X\n", (unsigned long long)f,
+					             (unsigned long long)m.hash(), (unsigned long long)m.ram_hash(), m.main_ps(),
+					             m.previous_main & 0xffff);
+				for (auto [at, end] = shots.equal_range(f); at != end; ++at)
+					m.picture(at->second);
+			});
+		}
+		if (hashes)
+			std::fclose(hashes);
+		if (g_log) {
+			std::string trail;
+			for (size_t i = 0; i < m.sound_recent.size(); i++) {
+				const u32 at = m.sound_recent[(m.sound_recent_next + i) % m.sound_recent.size()];
+				trail += string_format(" %04X:%04X", at >> 16, at & 0xffff);
+			}
+			note("sound: the last instructions" + trail + "\n");
+			note("main: the end\n");
+			m.write_trail();
+		}
+
+		auto write_set = [](const std::string &path, const std::set<u32> &addresses) {
+			if (path.empty())
+				return;
+			std::ofstream file(path);
+			for (u32 address : addresses)
+				file << address_text(address) << "\n";
+		};
+		write_set(coverage, m.main_executed);
+		write_set(sound_coverage, m.sound_executed);
+		if (!jumps_path.empty()) {
+			std::ofstream file(jumps_path);
+			for (auto &[edge, count] : m.jumps)
+				file << address_text(edge.first) << " -> " << address_text(edge.second) << " " << count << "\n";
+		}
+		std::printf("%llu frames: V33 %zu instructions, V35 %zu, %zu indirect jumps' targets, final hash %016llx\n",
+		            (unsigned long long)frames, m.main_executed.size(), m.sound_executed.size(), m.jumps.size(),
+		            (unsigned long long)m.hash());
+	} catch (const std::exception &error) {
+		std::fprintf(stderr, "m92ref: %s\n", error.what());
+		return 1;
+	}
+	return 0;
+}

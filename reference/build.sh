@@ -1,0 +1,20 @@
+#!/bin/sh
+# Builds the reference (build/m92ref) and the disassembler's oracle (build/oracle_v33) from MAME's sources here,
+# with the stubs in reference/stub_nec and reference/stub. Run from the repository's root.
+set -e
+mkdir -p build/nec
+CXX=${CXX:-g++}
+CC=${CC:-cc}
+for f in nec v25 v25sfr necdasm; do
+	if [ ! build/nec/$f.o -nt reference/mame/nec/$f.cpp ] || [ ! build/nec/$f.o -nt reference/stub_nec/emu.h ]; then
+		$CXX -std=c++20 -O2 -c -Ireference/stub_nec -Ireference/mame/nec reference/mame/nec/$f.cpp -o build/nec/$f.o
+	fi
+done
+$CC -std=c11 -O2 -c -Iruntime/include runtime/src/inputs.c -o build/nec/inputs.o
+$CXX -std=c++20 -O2 -Wall -c reference/leagueman_table.cpp -o build/nec/leagueman_table.o
+$CXX -std=c++20 -O2 -Wall -Wextra -Wno-unused-parameter -c -Ireference/stub_nec -Ireference/mame/nec -Iruntime/include \
+	reference/m92ref.cpp -o build/nec/m92ref.o
+$CXX build/nec/*.o -o build/m92ref
+$CXX -std=c++17 -O1 -Ireference/stub -Ireference/mame/nec -include optional reference/oracle_v33.cpp \
+	reference/mame/nec/necdasm.cpp reference/leagueman_table.cpp -o build/oracle_v33
+echo "built build/m92ref and build/oracle_v33"

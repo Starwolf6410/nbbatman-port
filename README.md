@@ -47,7 +47,8 @@ A folder holding the set's `.zip`, or a frontend's archive with `roms/nbbatman.z
 | `ports/sdl/` | the window port on SDL 3: the picture edge to edge, the touch controls, the ROM set's check |
 | `ports/ios/` | the iOS app: its CMake, Info.plist, launch screen |
 | `tests/` | the controls' checks |
-| `reference/` | MAME's NEC disassembler as an oracle (BSD-3-Clause, reference tools only, never in the game) |
+| `reference/` | from MAME (BSD-3-Clause, reference tools only, never in the game): the NEC disassembler as an oracle, the V33 and V35 cores in `m92ref`, the board model the decompiled program will be checked against |
+| `tools/make_regions.py` | the board's regions from a ROM set into `build/regions/`, for `m92ref` |
 
 ## Building on a computer
 
@@ -63,10 +64,14 @@ Keyboard: arrows, Z attack, X jump, C special, Enter start, 5 coin, 9 service co
 
 ```bash
 git submodule update --init
-g++ -std=c++17 -O1 -Ireference/stub -Ireference/mame/nec -include optional reference/oracle_v33.cpp \
-    reference/mame/nec/necdasm.cpp reference/leagueman_table.cpp -o build/oracle_v33
+reference/build.sh                                    # build/oracle_v33 and build/m92ref
 python tools/v33/compare_with_mame.py path/to/nbbatman.zip
+python tools/make_regions.py path/to/nbbatman.zip     # build/regions/, the game's bytes: never committed
+build/m92ref --frames 1200 --hashes build/ref.hash --coverage build/ref.cov --jumps build/ref.jumps --shot 1199 build/title.ppm
 ```
+
+`m92ref`'s options are at the head of `reference/m92ref.cpp`. MAME's own hashes, to compare:
+`NBB_OUT=mame.hash NBB_FRAMES=1200 mame nbbatman -video none -sound none -nothrottle -autoboot_script reference/mame_scripts/hashes.lua`.
 
 ## Legal
 
