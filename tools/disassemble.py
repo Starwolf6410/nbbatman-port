@@ -142,14 +142,10 @@ class Analysis:
         return "\n".join(lines) + "\n"
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("source", nargs="?", default=str(ROOT / "rom"))
-    parser.add_argument("--listing", default=str(ROOT / "build" / "listing.txt"))
-    parser.add_argument("--coverage", nargs="+", default=[],
-                        help="m92ref's --coverage files: how much of what the game ran the analysis finds")
-    args = parser.parse_args()
-    image = rom.build_program(rom.load_set(args.source))
+def analyze(source):
+    """The analysis of the main program of the ROM set at 'source', run from every root, and the indirect sites
+    symbols.txt gives targets for: (Analysis, {(cs, ip): targets})."""
+    image = rom.build_program(rom.load_set(source))
     analysis = Analysis(image)
 
     roots = []
@@ -183,7 +179,17 @@ def main():
         if name:
             analysis.labels[(cs * 16 + ip) & 0xFFFFF] = name
     analysis.run(roots)
+    return analysis, sites
 
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("source", nargs="?", default=str(ROOT / "rom"))
+    parser.add_argument("--listing", default=str(ROOT / "build" / "listing.txt"))
+    parser.add_argument("--coverage", nargs="+", default=[],
+                        help="m92ref's --coverage files: how much of what the game ran the analysis finds")
+    args = parser.parse_args()
+    analysis, sites = analyze(args.source)
     listing = Path(args.listing)
     listing.parent.mkdir(parents=True, exist_ok=True)
     listing.write_text(analysis.listing())

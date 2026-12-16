@@ -1,5 +1,6 @@
 #!/bin/sh
-# Builds the reference (build/m92ref) and the disassembler's oracle (build/oracle_v33) from MAME's sources here,
+# Builds the reference (build/m92ref), the disassembler's oracle (build/oracle_v33) and the lift's (build/lift_oracle)
+# from MAME's sources here,
 # with the stubs in reference/stub_nec and reference/stub. Run from the repository's root.
 set -e
 mkdir -p build/nec
@@ -21,4 +22,6 @@ $CXX -std=c++20 -O2 -Wall -Wextra -Wno-unused-parameter -c -Ireference/stub_nec 
 $CXX build/nec/*.o -o build/m92ref
 $CXX -std=c++17 -O1 -Ireference/stub -Ireference/mame/nec -include optional reference/oracle_v33.cpp \
 	reference/mame/nec/necdasm.cpp reference/leagueman_table.cpp -o build/oracle_v33
-echo "built build/m92ref and build/oracle_v33"
+$CXX -std=c++20 -O2 -Wall -c -Ireference/stub_nec -Ireference/mame/nec reference/lift_oracle.cpp -o build/lift_oracle.o
+$CXX build/lift_oracle.o build/nec/nec.o build/nec/v25.o build/nec/v25sfr.o build/nec/necdasm.o -o build/lift_oracle
+echo "built build/m92ref, build/oracle_v33 and build/lift_oracle"

@@ -41,7 +41,7 @@ A folder holding the set's `.zip`, or a frontend's archive with `roms/nbbatman.z
 | `tools/nbbatman_rom.py` | the ROM set: its files by hash, the M92 board's regions, the V35's opcode decryption |
 | `tools/game_profile.py` | what the core needs to know of this game |
 | `tools/verify_rom.py` | checks a ROM set |
-| `tools/v33/` | the NEC V33 frontend (and the V35's): decoder and disassembler, checked against MAME's at every offset |
+| `tools/v33/` | the NEC V33 frontend (and the V35's): decoder and disassembler, checked against MAME's at every offset; the lift into the core's IR (`lift.py`) and its interpreter (`interpret.py`), checked against MAME's V33 core instruction by instruction (`check_lift.py`) |
 | `tools/disassemble.py`, `symbols.txt` | the main program's static analysis from its vectors and its listing; what it cannot find alone |
 | `tools/traces_to_symbols.py` | the reference's traces (`m92ref --jumps`) into `symbols.txt`: the indirect jumps' and calls' targets |
 | `runtime/` | the M92 board's runtime in C: today its input ports (`m92/inputs.h`) |
@@ -65,8 +65,10 @@ Keyboard: arrows, Z attack, X jump, C special, Enter start, 5 coin, 9 service co
 
 ```bash
 git submodule update --init
-reference/build.sh                                    # build/oracle_v33 and build/m92ref
+reference/build.sh                                    # build/oracle_v33, build/lift_oracle and build/m92ref
 python tools/v33/compare_with_mame.py path/to/nbbatman.zip
+python tools/v33/check_lift.py path/to/nbbatman.zip --states 200   # the lift against MAME's V33 core
+python tools/v33/check_lift.py --synthetic 200 --states 8         # every opcode, beyond the game's
 python tools/make_regions.py path/to/nbbatman.zip     # build/regions/, the game's bytes: never committed
 build/m92ref --frames 1200 --hashes build/ref.hash --coverage build/ref.cov --jumps build/ref.jumps --shot 1199 build/title.ppm
 ```
