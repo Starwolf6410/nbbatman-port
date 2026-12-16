@@ -10,9 +10,13 @@ for f in nec v25 v25sfr necdasm; do
 		$CXX -std=c++20 -O2 -c -Ireference/stub_nec -Ireference/mame/nec reference/mame/nec/$f.cpp -o build/nec/$f.o
 	fi
 done
+if [ ! build/nec/ymfm_opm.o -nt reference/mame/ymfm/ymfm_opm.cpp ]; then
+	$CXX -std=c++20 -O2 -c reference/mame/ymfm/ymfm_opm.cpp -o build/nec/ymfm_opm.o
+fi
 $CC -std=c11 -O2 -c -Iruntime/include runtime/src/inputs.c -o build/nec/inputs.o
 $CXX -std=c++20 -O2 -Wall -c reference/leagueman_table.cpp -o build/nec/leagueman_table.o
-$CXX -std=c++20 -O2 -Wall -Wextra -Wno-unused-parameter -c -Ireference/stub_nec -Ireference/mame/nec -Iruntime/include \
+$CXX -std=c++20 -O2 -Wall -Wextra -Wno-unused-parameter -c -Ireference/stub_nec -Ireference/mame/nec \
+	-Ireference/mame/ymfm -Iruntime/include \
 	reference/m92ref.cpp -o build/nec/m92ref.o
 $CXX build/nec/*.o -o build/m92ref
 $CXX -std=c++17 -O1 -Ireference/stub -Ireference/mame/nec -include optional reference/oracle_v33.cpp \

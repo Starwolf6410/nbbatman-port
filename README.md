@@ -70,8 +70,14 @@ python tools/make_regions.py path/to/nbbatman.zip     # build/regions/, the game
 build/m92ref --frames 1200 --hashes build/ref.hash --coverage build/ref.cov --jumps build/ref.jumps --shot 1199 build/title.ppm
 ```
 
-`m92ref`'s options are at the head of `reference/m92ref.cpp`. MAME's own hashes, to compare:
-`NBB_OUT=mame.hash NBB_FRAMES=1200 mame nbbatman -video none -sound none -nothrottle -autoboot_script reference/mame_scripts/hashes.lua`.
+`m92ref`'s options are at the head of `reference/m92ref.cpp`. It matches MAME (current, the source of its cores)
+frame for frame; MAME's own hashes, to compare (the inputs as `NBB_COINS`, `NBB_STARTS`, `NBB_HOLDS` at the head of
+the script; the service mode with `-cfg_directory reference/mame_scripts/service`):
+
+```bash
+NBB_OUT=mame.hash NBB_FRAMES=1200 mame nbbatman -video none -sound none -nothrottle -autoboot_script reference/mame_scripts/hashes.lua
+python reference/compare_hashes.py build/ref.hash mame.hash
+```
 
 ## Legal
 

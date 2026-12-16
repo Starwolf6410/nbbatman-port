@@ -7,17 +7,21 @@
  *
  *    license:BSD-3-Clause
  *
- *    The board, after MAME's m92.cpp, m92_v.cpp and pic8259.cpp (BSD-3-Clause, see reference/mame/LICENSE):
+ *    The board, after MAME's m92.cpp, m92_v.cpp, pic8259.cpp, gen_latch.cpp, iremga20.cpp and screen.cpp
+ *    (BSD-3-Clause, see reference/mame/LICENSE):
  *    - the V33 at 9 MHz: ROM 0x00000-0x9ffff, the bank 0xa0000-0xbffff (port 0x20), the ROM's mirror at 0xc0000,
  *      VRAM 0xd0000, work RAM 0xe0000, sprites 0xf8000, palette 0xf8800, DMA 0xf9000, video control 0xf9800;
  *    - the uPD71059 (an 8259) on its interrupt line: VBLANK IR0, the DMA's end IR1, the raster line IR2, the
  *      sound program's answer IR3;
- *    - the V35 at 14.318 MHz, its opcodes encrypted (MAME's leagueman table), the two latches between them;
- *    - the YM2151 as far as the sound program sees it: its timers, their interrupt and its status. Neither it nor
- *      the GA20 makes a sound here (the GA20's voices read as stopped): the reference is for the program.
- *    The screen: 424 x 262 at 26.666666 MHz / 4, 320 x 240 shown (x 80-399, y 8-247); the CPUs run a quarter of
- *    a line at a time, each to the same time.
- *
+ *    - the V35 at 14.318 MHz, its opcodes encrypted (MAME's leagueman table), its RESET line on port 0xc0, the two
+ *      latches between the CPUs;
+ *    - the YM2151 (ymfm, as MAME runs it: reference/mame/ymfm) and the GA20's voices, as far as the sound program
+ *      sees them: the YM's timers, interrupt and status, the GA20's voices playing or not. No sound comes out.
+ *    The timing is MAME's, to the cycle: its scheduler, timers and attotime (reference/stub_nec/emu.h), the screen
+ *    (424 x 262 at 26.666666 MHz / 4, 320 x 240 shown, x 80-399, y 8-247), the scanline timer, the DMA's timer,
+ *    the sound streams' positions (MAME's sound manager updates them 50 times a second). With the same inputs, each
+ *    frame's work RAM and the V33's PS:PC are MAME's (reference/mame_scripts/hashes.lua writes MAME's).
+
  *    m92ref [options]
  *      --regions DIR        the regions tools/make_regions.py wrote (build/regions)
  *      --frames N           frames to run (600)
@@ -26,8 +30,9 @@
  *      --jumps FILE         the indirect jumps and calls taken: FROM -> TO a line
  *      --hashes FILE        each frame at the start of VBLANK (line 248, where MAME ends a frame): the frame, a hash
  *                           of the board's memory (work RAM, VRAM, sprites, palette), a hash of the work RAM alone
- *                           (reference/mame_scripts/hashes.lua writes MAME's), the V33's CS:IP
+ *                           (reference/mame_scripts/hashes.lua writes MAME's), the V33's PS:PC
  *      --shot N FILE        a picture of frame N (PPM), as often as wanted
+ *      --dump N FILE        the work RAM (0xe0000-0xeffff, little-endian words) at frame N, as often as wanted
  *      --coin N             a coin (slot 1) at frame N, as often as wanted
  *      --start N            player 1's start held at frame N for 6 frames, as often as wanted
  *      --hold N COUNT BITS  player 1 holds BITS (as runtime/include/m92/inputs.h) from frame N for COUNT frames
@@ -40,6 +45,7 @@
 #include "emu.h"
 #include "nec.h"
 #include "v25.h"
+#include "ymfm_opm.h"
 
 extern "C" {
 #include "m92/inputs.h"
@@ -54,14 +60,16 @@ extern const uint8_t leagueman_table[256];
 
 namespace {
 
-constexpr double MAIN_CLOCK = 9000000.0;
-constexpr double SOUND_CLOCK = 14318181.0;
-constexpr double YM_CLOCK = 14318181.0 / 4;
-constexpr double PIXEL_CLOCK = 26666666.0 / 4;
+// the clocks as MAME has them: XTAL::value(), the frequency rounded down to a whole hertz
+constexpr u32 MAIN_CLOCK = 9000000;      // 18 MHz / 2
+constexpr u32 SOUND_CLOCK = 14318181;    // 14.318181 MHz
+constexpr u32 CHIP_CLOCK = 3579545;      // 14.318181 MHz / 4: the YM2151's and the GA20's
+constexpr u32 PIXEL_CLOCK = 6666666;     // 26.666666 MHz / 4
 constexpr int LINE_PIXELS = 424, LINES = 262;
 constexpr int VISIBLE_X = 80, VISIBLE_W = 320, VISIBLE_Y = 8, VISIBLE_H = 240;
-constexpr double LINE_TIME = LINE_PIXELS / PIXEL_CLOCK;
-constexpr int SLICES = 4;
+
+device_scheduler &scheduler() { return the_machine().scheduler(); }
+attotime machine_time() { return the_machine().time(); }
 
 bool g_log = false;
 
@@ -77,6 +85,10 @@ struct pic8259
 {
 	enum class state_t { ICW1, ICW2, ICW3, ICW4, READY };
 	std::function<void(int)> out_int;
+	emu_timer *irq_timer = nullptr;
+
+	void start() { irq_timer = scheduler().timer_alloc([this](s32) { update(); }); }
+	void set_timer() { irq_timer->adjust(attotime::zero); }
 	state_t state = state_t::READY;
 	u8 isr = 0, irr = 0, irq_lines = 0, prio = 0, imr = 0, ocw3 = 0;
 	u8 level_trig_mode = 0, vector_size = 0, cascade = 0, icw4_needed = 0, base = 0, slave = 0;
@@ -92,7 +104,7 @@ struct pic8259
 		current_level = -1;
 		master = 1;
 	}
-	// MAME's irq_timer_tick, which it runs at once (a timer of zero) after each change
+	// MAME's irq_timer_tick, in a timer of zero after each change
 	void update()
 	{
 		for (int n = 0, irq = prio; n < 8; n++, irq = (irq + 1) & 7) {
@@ -120,7 +132,7 @@ struct pic8259
 			irq_lines &= u8(~mask);
 			irr &= u8(~mask);
 		}
-		update();
+		set_timer();
 	}
 	u8 acknowledge()
 	{
@@ -131,9 +143,8 @@ struct pic8259
 				irr &= u8(~mask);
 			if (!auto_eoi)
 				isr |= mask;
-			const u8 vector = u8(current_level + base);
-			update();
-			return vector;
+			set_timer();
+			return u8(current_level + base);
 		}
 		note("pic: spurious INTA\n");
 		return u8(base + 7);
@@ -149,7 +160,7 @@ struct pic8259
 						irr &= u8(~(1 << current_level));
 					if (!auto_eoi)
 						isr |= u8(1 << current_level);
-					update();
+					set_timer();
 				}
 				ocw3 &= 0xfb;
 			} else
@@ -226,11 +237,11 @@ struct pic8259
 				break;
 			}
 		}
-		update();
+		set_timer();
 	}
 };
 
-// ---- a latch between the CPUs, MAME's generic_latch_8 ----
+// ---- a latch between the CPUs, MAME's generic_latch_8: a write lands in a timer of zero (synchronize) ----
 
 struct latch8
 {
@@ -238,11 +249,10 @@ struct latch8
 	bool pending = false;
 	bool separate_acknowledge = false;
 	std::function<void(int)> pending_changed;
-	void write(u8 value)
-	{
-		data = value;
-		set_pending(true);
-	}
+	// device_start: the pending line's state, once the other devices are up
+	void start() { scheduler().synchronize([this](s32) { pending_changed(pending ? 1 : 0); }); }
+	void reset() { set_pending(false); }
+	void write(u8 value) { scheduler().synchronize([this](s32 param) { data = u8(param); set_pending(true); }, value); }
 	u8 read()
 	{
 		if (!separate_acknowledge)
@@ -254,80 +264,231 @@ struct latch8
 	{
 		if (pending != value) {
 			pending = value;
-			if (pending_changed)
-				pending_changed(value ? 1 : 0);
+			pending_changed(value ? 1 : 0);
 		}
 	}
 };
 
-// ---- the YM2151's timers, interrupt and status ----
+// ---- a sound stream's position: MAME's sound_stream::update makes a chip's samples up to the current one ----
 
-struct ym2151_timers
+struct stream_position
 {
-	u8 address = 0;
-	u16 timer_a = 0;
-	u8 timer_b = 0, control = 0, status = 0;
-	double expire_a = INFINITY, expire_b = INFINITY, busy_until = 0;
-	std::function<void(int)> irq;
-	bool irq_state = false;
-
-	double period_a() const { return 64.0 * (1024 - timer_a) / YM_CLOCK; }
-	double period_b() const { return 1024.0 * (256 - timer_b) / YM_CLOCK; }
-	void update_irq()
+	u32 rate = 0;
+	u64 written = 0;
+	// the samples to make now (none at time zero, as MAME)
+	u64 due()
 	{
-		const bool state = (status & 0x03) != 0;
-		if (state != irq_state) {
-			irq_state = state;
-			irq(state ? ASSERT_LINE : CLEAR_LINE);
-		}
+		const attotime time = machine_time();
+		if (time.is_zero())
+			return 0;
+		const u64 index = u64(time.m_seconds) * rate + muldivu_64(u64(time.m_attoseconds), rate, u64(ATTOSECONDS_PER_SECOND));
+		if (index + 1 <= written)
+			return 0;
+		const u64 count = index + 1 - written;
+		written += count;
+		return count;
 	}
-	void write(int offset, u8 data, double now)
+};
+
+// ---- the YM2151: ymfm, as MAME's ym2151_device runs it (ymfm_mame.h) ----
+
+struct ym2151 : ymfm::ymfm_interface
+{
+	ymfm::ym2151 chip{ *this };
+	emu_timer *timer[2] = {};
+	attotime busy_end;
+	stream_position stream;
+	std::function<void(int)> irq;
+
+	void start()
 	{
-		if (offset == 0) {
-			address = data;
-			return;
-		}
-		busy_until = now + 64.0 / YM_CLOCK;
-		switch (address) {
-		case 0x10: timer_a = u16((timer_a & 0x003) | (data << 2)); break;
-		case 0x11: timer_a = u16((timer_a & 0x3fc) | (data & 3)); break;
-		case 0x12: timer_b = data; break;
-		case 0x14: {
-			const u8 old = control;
-			control = data;
-			if ((data & 0x01) && !(old & 0x01))
-				expire_a = now + period_a();
-			else if (!(data & 0x01))
-				expire_a = INFINITY;
-			if ((data & 0x02) && !(old & 0x02))
-				expire_b = now + period_b();
-			else if (!(data & 0x02))
-				expire_b = INFINITY;
-			if (data & 0x10)
-				status &= u8(~0x01);
-			if (data & 0x20)
-				status &= u8(~0x02);
-			update_irq();
+		for (int tnum = 0; tnum < 2; tnum++)
+			timer[tnum] = scheduler().timer_alloc([this](s32 param) { m_engine->engine_timer_expired(u32(param)); });
+		stream.rate = chip.sample_rate(CHIP_CLOCK);
+	}
+	void reset() { chip.reset(); }
+	void update_stream()
+	{
+		ymfm::ym2151::output_data output;
+		for (u64 n = stream.due(); n; n--)
+			chip.generate(&output, 1);
+	}
+	u8 read(u32 offset) { update_stream(); return chip.read(offset); }
+	void write(u32 offset, u8 data) { update_stream(); chip.write(offset, data); }
+
+	void ymfm_sync_mode_write(uint8_t data) override
+	{
+		scheduler().synchronize([this](s32 param) { m_engine->engine_mode_write(u8(param)); }, data);
+	}
+	void ymfm_sync_check_interrupts() override
+	{
+		if (scheduler().currently_executing())
+			scheduler().synchronize([this](s32) { m_engine->engine_check_interrupts(); });
+		else
+			m_engine->engine_check_interrupts();
+	}
+	void ymfm_set_timer(uint32_t tnum, int32_t duration_in_clocks) override
+	{
+		if (duration_in_clocks >= 0)
+			timer[tnum]->adjust(attotime::from_ticks(u64(duration_in_clocks), CHIP_CLOCK), s32(tnum));
+		else
+			timer[tnum]->enable(false);
+	}
+	void ymfm_update_irq(bool asserted) override { irq(asserted ? ASSERT_LINE : CLEAR_LINE); }
+	void ymfm_set_busy_end(uint32_t clocks) override { busy_end = machine_time() + attotime::from_ticks(clocks, CHIP_CLOCK); }
+	bool ymfm_is_busy() override { return machine_time() < busy_end; }
+};
+
+// ---- the GA20, MAME's iremga20_device: what the V35 reads back is whether a voice still plays ----
+
+struct ga20
+{
+	struct channel { u32 rate = 0, pos = 0, counter = 0, end = 0, volume = 0, play = 0; };
+	const std::vector<u8> *samples = nullptr;
+	u8 regs[0x20] = {};
+	channel channels[4];
+	stream_position stream;
+
+	void start() { stream.rate = CHIP_CLOCK / 4; }
+	void reset()
+	{
+		std::fill(std::begin(regs), std::end(regs), 0);
+		for (channel &ch : channels)
+			ch = channel{};
+	}
+	void update_stream()
+	{
+		for (u64 n = stream.due(); n; n--)
+			for (channel &ch : channels)
+				if (ch.play) {
+					// the ROM sits mirrored in the chip's 20 bits of address
+					const int sample = (*samples)[(ch.pos & 0xfffff) & (samples->size() - 1)];
+					if (sample == 0x00)
+						ch.play = 0;
+					else {
+						ch.counter--;
+						if (ch.counter <= ch.rate) {
+							ch.pos++;
+							ch.counter = 0x100;
+						}
+					}
+				}
+	}
+	void write(offs_t offset, u8 data)
+	{
+		update_stream();
+		offset &= 0x1f;
+		regs[offset] = data;
+		channel &ch = channels[offset >> 3];
+		switch (offset & 7) {
+		case 4: ch.rate = data; break;
+		case 5: ch.volume = (data * 256) / (data + 10); break;
+		case 6:
+			if (data & 2) {
+				ch.play = 1;
+				ch.pos = u32((regs[(offset & 0x18) | 0] | regs[(offset & 0x18) | 1] << 8) << 4);
+				ch.end = u32((regs[(offset & 0x18) | 2] | regs[(offset & 0x18) | 3] << 8) << 4);
+				ch.counter = 0x100;
+			} else
+				ch.play = 0;
 			break;
 		}
-		default: break;
-		}
 	}
-	u8 read(double now) const { return u8(status | (now < busy_until ? 0x80 : 0)); }
-	double next() const { return std::min(expire_a, expire_b); }
-	void run_to(double now)
+	u8 read(offs_t offset)
 	{
-		while (expire_a <= now) {
-			if (control & 0x04)
-				status |= 0x01;
-			expire_a += period_a();
+		update_stream();
+		offset &= 0x1f;
+		return (offset & 7) == 7 ? u8(channels[offset >> 3].play) : 0;
+	}
+};
+
+// ---- the screen's timing, MAME's screen_device (set_raw): VBLANK and the beam's position ----
+
+struct screen_timing
+{
+	attoseconds_t frame_period = 0, scantime = 0, pixeltime = 0, vblank_period = 0;
+	attotime vblank_start_time, vblank_end_time;
+	emu_timer *vblank_begin_timer = nullptr, *vblank_end_timer = nullptr, *scanline0_timer = nullptr;
+	std::function<void()> vblank_started;
+	static constexpr int width = LINE_PIXELS, height = LINES, bottom = VISIBLE_Y + VISIBLE_H - 1;
+
+	void start()
+	{
+		frame_period = HZ_TO_ATTOSECONDS(PIXEL_CLOCK) * LINE_PIXELS * LINES;
+		vblank_begin_timer = scheduler().timer_alloc([this](s32) { vblank_begin(); });
+		vblank_end_timer = scheduler().timer_alloc([](s32) {});
+		scanline0_timer = scheduler().timer_alloc([this](s32) { scanline0_timer->adjust(time_until_pos(0)); });
+		// configure()
+		scantime = frame_period / height;
+		pixeltime = frame_period / (height * width);
+		vblank_period = scantime * (height - VISIBLE_H);
+		vblank_begin_timer->adjust(time_until_pos(bottom + 1));
+		scanline0_timer->adjust(time_until_pos(0));     // MAME: reset_partial_updates() at line 0, the same timer
+		vblank_start_time = attotime::zero;
+		vblank_end_time = attotime(0, vblank_period);
+	}
+	int vpos() const
+	{
+		attoseconds_t delta = (machine_time() - vblank_start_time).as_attoseconds();
+		delta += pixeltime / 2;
+		if (delta < 0)
+			delta += frame_period;
+		const int lines = int(delta / scantime);
+		return (bottom + 1 + lines) % height;
+	}
+	attotime time_until_pos(int vpos, int hpos = 0) const
+	{
+		vpos += height - (bottom + 1);
+		vpos %= height;
+		attoseconds_t targetdelta = attoseconds_t(vpos) * scantime + attoseconds_t(hpos) * pixeltime;
+		const attoseconds_t curdelta = (machine_time() - vblank_start_time).as_attoseconds();
+		if (targetdelta <= curdelta + pixeltime / 2)
+			targetdelta += frame_period;
+		while (targetdelta <= curdelta)
+			targetdelta += frame_period;
+		return attotime(0, targetdelta - curdelta);
+	}
+	attotime pixel_period() const { return attotime(0, pixeltime); }
+	void vblank_begin()
+	{
+		vblank_start_time = machine_time();
+		vblank_end_time = vblank_start_time + attotime(0, vblank_period);
+		if (vblank_started)
+			vblank_started();
+		vblank_begin_timer->adjust(time_until_pos(bottom + 1));
+		attotime target = vblank_end_time;
+		if (!(machine_time() < vblank_end_time))
+			target += attotime(0, frame_period);
+		vblank_end_timer->adjust(target - machine_time());
+	}
+};
+
+// ---- MAME's timer_device as a scanline timer (configure_scanline, the first line 0, each line) ----
+
+struct scanline_timer
+{
+	screen_timing *screen = nullptr;
+	emu_timer *timer = nullptr;
+	bool first_time = true;
+	std::function<void(int)> callback;
+
+	void start() { timer = scheduler().timer_alloc([this](s32 param) { tick(param); }); }
+	void reset()
+	{
+		first_time = true;
+		timer->adjust(attotime::zero, 0);
+	}
+	void tick(s32)
+	{
+		int next_vpos = 0;
+		if (!first_time) {
+			const int vpos = screen->vpos();
+			callback(vpos);
+			if (vpos + 1 < screen->height)
+				next_vpos = vpos + 1;
 		}
-		while (expire_b <= now) {
-			if (control & 0x08)
-				status |= 0x02;
-			expire_b += period_b();
-		}
-		update_irq();
+		first_time = false;
+		timer->adjust(screen->time_until_pos(next_vpos));
 	}
 };
 
@@ -359,9 +520,13 @@ struct board
 	v35_device sound{ config, "soundcpu", nullptr, u32(SOUND_CLOCK) };
 	pic8259 pic;
 	latch8 soundlatch, soundlatch2;
-	ym2151_timers ym;
+	ym2151 ym;
+	ga20 irem;
+	screen_timing screen;
+	scanline_timer scantimer;
+	emu_timer *dma_timer = nullptr;
 
-	std::vector<u8> rom, sound_rom, tiles, sprites;
+	std::vector<u8> rom, sound_rom, tiles, sprites, samples;
 	std::vector<u16> work_ram = std::vector<u16>(0x8000), vram = std::vector<u16>(0x8000);
 	std::vector<u16> sound_ram = std::vector<u16>(0x2000);
 	std::vector<u16> spriteram = std::vector<u16>(0x800), spriteram_buffer = std::vector<u16>(0x400);
@@ -369,14 +534,8 @@ struct board
 	u16 dmacontrol[8] = {}, videocontrol = 0, pf_control[3][4] = {}, pf_master_control[4] = {};
 	int bank = 0, raster_irq_position = 0;
 	int dma_busy = 1;
-	double dma_done_at = INFINITY;
-	bool sound_held = false;
-	u16 ga20_regs[0x20] = {};
 
 	m92_ports ports{};
-
-	u64 main_clocks = 0, sound_clocks = 0;
-	double now = 0;     // the board's time: the start of the slice running
 
 	// what the reference writes
 	std::set<u32> main_executed, sound_executed;
@@ -388,7 +547,7 @@ struct board
 	bool error_noted = false;
 	std::array<u32, 256> sound_recent{};
 	size_t sound_recent_next = 0;
-	std::function<u32()> main_ps, sound_ps, main_sp, main_ss, main_ds;
+	std::function<u32()> main_ps, main_ip, sound_ps, main_sp, main_ss, main_ds;
 
 	board()
 	{
@@ -397,6 +556,8 @@ struct board
 		soundlatch.pending_changed = [this](int state) { sound.set_input_line(NEC_INPUT_LINE_INTP1, state); };
 		soundlatch2.pending_changed = [this](int state) { pic.set_irq_line(3, state); };
 		ym.irq = [this](int state) { sound.set_input_line(NEC_INPUT_LINE_INTP0, state); };
+		scantimer.screen = &screen;
+		scantimer.callback = [this](int line) { scanline_interrupt(line); };
 	}
 
 	// ---- the V33's memory ----
@@ -473,7 +634,8 @@ struct board
 			clocks += amount;
 			sprite_dma(amount);
 		}
-		dma_done_at = now + clocks / (2 * PIXEL_CLOCK);
+		// MAME: one word each 2 pixels' time
+		dma_timer->adjust(screen.pixel_period() / 2 * u32(clocks));
 		dma_busy = 0;
 		pic.set_irq_line(1, 0);
 	}
@@ -566,12 +728,9 @@ struct board
 			pic.set_irq_line(2, 0);
 		}
 	}
-	void set_sound_reset(bool held)
-	{
-		if (held && !sound_held)
-			sound.reset();
-		sound_held = held;
-	}
+	// MAME's sound_reset_w: the V35's RESET line, which MAME applies through the scheduler (asserted: the CPU
+	// stops; cleared: it resets and runs)
+	void set_sound_reset(bool held) { sound.set_input_line(INPUT_LINE_RESET, held ? ASSERT_LINE : CLEAR_LINE); }
 
 	// ---- the V35's memory ----
 
@@ -582,12 +741,10 @@ struct board
 			return u16(sound_rom[address] | sound_rom[address + 1] << 8);
 		if (address >= 0xa0000 && address < 0xa4000)
 			return sound_ram[(address - 0xa0000) >> 1];
-		if (address >= 0xa8000 && address < 0xa8040) {
-			const int reg = (address - 0xa8000) >> 1;
-			return (reg & 7) == 7 ? 0x00 : 0x00;     // a voice's status: stopped
-		}
+		if (address >= 0xa8000 && address < 0xa8040)
+			return irem.read((address - 0xa8000) >> 1);
 		if (address == 0xa8040 || address == 0xa8042)
-			return ym.read(now);
+			return ym.read((address - 0xa8040) >> 1);
 		if (address == 0xa8044) {
 			note(string_format("sound: latch read %02x\n", soundlatch.data));
 			return soundlatch.read();
@@ -609,9 +766,9 @@ struct board
 			return;     // the chips sit on the low byte
 		const u8 value = u8(data);
 		if (address >= 0xa8000 && address < 0xa8040)
-			ga20_regs[(address - 0xa8000) >> 1] = value;
+			irem.write((address - 0xa8000) >> 1, value);
 		else if (address == 0xa8040 || address == 0xa8042)
-			ym.write((address - 0xa8040) >> 1, value, now);
+			ym.write((address - 0xa8040) >> 1, value);
 		else if (address == 0xa8044)
 			soundlatch.acknowledge();
 		else if (address == 0xa8046) {
@@ -630,6 +787,8 @@ struct board
 		sound_rom = load(regions + "/sound.bin", 0x20000);
 		tiles = load(regions + "/tiles.bin", 0x200000);
 		sprites = load(regions + "/sprites.bin", 0x400000);
+		samples = load(regions + "/samples.bin", 0x80000);
+		irem.samples = &samples;
 
 		attach(main.space(AS_PROGRAM), [this](offs_t a, u16 m) { return main_read(a, m); },
 		       [this](offs_t a, u16 d, u16 m) { main_write(a, d, m); });
@@ -658,17 +817,35 @@ struct board
 			sound_recent[sound_recent_next++ % sound_recent.size()] = cs << 16 | ((pc - (cs << 4)) & 0xffff);
 		};
 
+		// MAME's order: the sound manager's timer, then the devices as the machine lists them
+		scheduler().timer_alloc([this](s32) { ym.update_stream(); irem.update_stream(); })
+			->adjust(attotime::from_hz(50u), 0, attotime::from_hz(50u));
 		main.start();
 		sound.start();
+		pic.start();
+		scantimer.start();
+		screen.start();
+		screen.vblank_started = [this]() { if (vblank_started) vblank_started(); };
+		soundlatch.start();
+		soundlatch2.start();
+		ym.start();
+		irem.start();
+		dma_timer = scheduler().timer_alloc([this](s32) { dma_busy = 1; pic.set_irq_line(1, 1); });
 		main_ps = main.state_reader(NEC_PS);
+		main_ip = main.state_reader(NEC_PC);
 		main_sp = main.state_reader(NEC_SP);
 		main_ss = main.state_reader(NEC_SS);
 		main_ds = main.state_reader(NEC_DS0);
 		sound_ps = sound.state_reader(V25_PS);
-		pic.reset();
+		dma_busy = 1;     // MAME's machine_reset
 		main.reset();
 		sound.reset();
-		dma_busy = 1;     // MAME's machine_reset
+		pic.reset();
+		scantimer.reset();
+		soundlatch.reset();
+		soundlatch2.reset();
+		ym.reset();
+		irem.reset();
 	}
 	template <typename Read, typename Write>
 	static void attach(address_space &space, Read read, Write write)
@@ -750,60 +927,24 @@ struct board
 
 	// ---- running ----
 
-	void scanline(int line)
+	// MAME's scanline_interrupt: the raster line's IR2 and VBLANK's IR0 for a line each
+	void scanline_interrupt(int line)
 	{
 		pic.set_irq_line(2, line == raster_irq_position ? 1 : 0);
 		pic.set_irq_line(0, line == VISIBLE_Y + VISIBLE_H ? 1 : 0);
 	}
-	void run_to(double until)
+	// at the start of each VBLANK (line 248, where MAME ends its frames)
+	std::function<void()> vblank_started;
+	// runs the board, MAME's scheduler's slices, until 'done' says so (it is asked at the start of each VBLANK)
+	void run(const std::function<bool()> &done)
 	{
-		// the board's events first, at the slice's start
-		if (dma_done_at <= now) {
-			dma_done_at = INFINITY;
-			dma_busy = 1;
-			pic.set_irq_line(1, 1);
-		}
-		ym.run_to(now);
-
-		const u64 main_target = u64(until * MAIN_CLOCK);
-		while (main_clocks < main_target) {
-			const u64 ran = main.run_clocks(main_target - main_clocks);
-			if (ran == 0)
-				break;
-			main_clocks += ran;
-		}
-		const u64 sound_target = u64(until * SOUND_CLOCK);
-		if (sound_held)
-			sound_clocks = sound_target;
-		while (sound_clocks < sound_target) {
-			sound.set_local_time(attotime(double(sound_clocks) / SOUND_CLOCK));
-			sound.fire_timers();
-			const double timer = sound.next_timer().as_double();
-			u64 target = sound_target;
-			if (timer * SOUND_CLOCK < double(target))
-				target = std::max(sound_clocks + 1, u64(timer * SOUND_CLOCK));
-			const u64 ran = sound.run_clocks(target - sound_clocks);
-			if (ran == 0) {
-				sound_clocks = target;     // less than a cycle of its clock: it waits
-				continue;
-			}
-			sound_clocks += ran;
-		}
-		sound.set_local_time(attotime(double(sound_clocks) / SOUND_CLOCK));
-		sound.fire_timers();
-		now = until;
-	}
-	// a frame's lines; at the start of VBLANK (line 248, where MAME ends its frames) 'at_vblank' runs
-	void frame(u64 index, const std::function<void()> &at_vblank)
-	{
-		for (int line = 0; line < LINES; line++) {
-			if (line == VISIBLE_Y + VISIBLE_H && at_vblank)
-				at_vblank();
-			scanline(line);
-			const double start = double(index * LINES + line) * LINE_TIME;
-			for (int slice = 1; slice <= SLICES; slice++)
-				run_to(start + LINE_TIME * slice / SLICES);
-		}
+		bool stop = false;
+		vblank_started = [&]() {
+			if (done())
+				stop = true;
+		};
+		while (!stop)
+			scheduler().timeslice();
 	}
 
 	u64 ram_hash() const { return fnv(0xcbf29ce484222325ULL, work_ram.data(), work_ram.size() * 2); }
@@ -927,7 +1068,7 @@ int main(int argc, char **argv)
 {
 	std::string regions = "build/regions", coverage, sound_coverage, jumps_path, hashes_path;
 	u64 frames = 600;
-	std::multimap<u64, std::string> shots;
+	std::multimap<u64, std::string> shots, dumps;
 	std::set<u64> coins, starts, tests;
 	std::vector<std::tuple<u64, u64, u8>> holds;
 	bool service = false;
@@ -948,6 +1089,7 @@ int main(int argc, char **argv)
 		else if (option == "--jumps") jumps_path = next();
 		else if (option == "--hashes") hashes_path = next();
 		else if (option == "--shot") { const u64 n = std::stoull(next()); shots.emplace(n, next()); }
+		else if (option == "--dump") { const u64 n = std::stoull(next()); dumps.emplace(n, next()); }
 		else if (option == "--coin") coins.insert(std::stoull(next()));
 		else if (option == "--start") starts.insert(std::stoull(next()));
 		else if (option == "--test") tests.insert(std::stoull(next()));
@@ -978,7 +1120,8 @@ int main(int argc, char **argv)
 		controls.service_mode = service;
 		std::FILE *hashes = hashes_path.empty() ? nullptr : std::fopen(hashes_path.c_str(), "w");
 
-		for (u64 f = 0; f < frames; f++) {
+		// frame f's inputs; MAME's Lua sets them at the end of frame f - 1 (the start of VBLANK), as here
+		auto set_inputs = [&](u64 f) {
 			if (coins.count(f))
 				m92_coin_insert(&coin_state, 0);
 			auto within = [&](const std::set<u64> &at) {
@@ -994,15 +1137,28 @@ int main(int argc, char **argv)
 				if (f >= at && f < at + count)
 					controls.player[0] |= bits;
 			m.ports = m92_inputs_frame(&controls, &coin_state, m.dma_busy != 0);
-			m.frame(f, [&]() {
-				if (hashes)
-					std::fprintf(hashes, "%llu %016llx %016llx %04X:%04X\n", (unsigned long long)f,
-					             (unsigned long long)m.hash(), (unsigned long long)m.ram_hash(), m.main_ps(),
-					             m.previous_main & 0xffff);
-				for (auto [at, end] = shots.equal_range(f); at != end; ++at)
-					m.picture(at->second);
-			});
-		}
+		};
+		u64 f = 0;
+		set_inputs(0);
+		m.run([&]() {
+			if (hashes)
+				std::fprintf(hashes, "%llu %016llx %016llx %04X:%04X\n", (unsigned long long)f,
+				             (unsigned long long)m.hash(), (unsigned long long)m.ram_hash(), m.main_ps(), m.main_ip());
+			for (auto [at, end] = shots.equal_range(f); at != end; ++at)
+				m.picture(at->second);
+			for (auto [at, end] = dumps.equal_range(f); at != end; ++at)
+				if (std::FILE *file = std::fopen(at->second.c_str(), "wb")) {
+					for (u16 w : m.work_ram) {
+						const u8 bytes[2] = { u8(w), u8(w >> 8) };
+						std::fwrite(bytes, 1, 2, file);
+					}
+					std::fclose(file);
+				}
+			if (++f >= frames)
+				return true;
+			set_inputs(f);
+			return false;
+		});
 		if (hashes)
 			std::fclose(hashes);
 		if (g_log) {

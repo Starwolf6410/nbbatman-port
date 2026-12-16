@@ -8,10 +8,11 @@
  *    What the cores reach of MAME's framework, and no more:
  *    - memory: address_space (the host's handlers, or an internal address_map: the V35's special function
  *      registers and internal RAM, the V33's internal ports), memory_access caches and specifics, shared pointers;
- *    - time: attotime in seconds (a double: the reference runs minutes, not years), emu_timer on a device's clock,
- *      which the host fires (device_t::fire_timers) as its time goes;
- *    - the execute interface: run a number of clocks, input lines, the IRQ acknowledge the host answers
- *      (standard_irq_callback), the instruction hook (debugger_instruction_hook) for the executed addresses;
+ *    - time: MAME's attotime, scheduler and timers (attotime.h, schedule.cpp), ported line for line, so that the
+ *      board's events (timers, slices of the CPUs, input lines' changes) come in MAME's order to the cycle;
+ *    - the execute interface (diexec.cpp): cycles to time, suspension, input lines applied through the scheduler,
+ *      the IRQ acknowledge the host answers (standard_irq_callback), the instruction hook
+ *      (debugger_instruction_hook) for the executed addresses;
  *    - state (state_add), saves (save_item: nothing), logs (logerror: the host's handler), callbacks (devcb_*).
  */
 #pragma once
@@ -63,7 +64,7 @@ template <typename T, typename U> constexpr T make_bitmask(U n) { return T((n < 
 #define ALLOW_SAVE_TYPE(x)
 
 enum { CLEAR_LINE = 0, ASSERT_LINE = 1, HOLD_LINE = 2 };
-enum { INPUT_LINE_IRQ0 = 0, INPUT_LINE_NMI = 32, INPUT_LINE_RESET = 33 };
+enum { INPUT_LINE_IRQ0 = 0, INPUT_LINE_NMI = 32, INPUT_LINE_RESET = 33, INPUT_LINE_HALT = 34 };
 enum { AS_PROGRAM = 0, AS_DATA = 1, AS_IO = 2, AS_OPCODES = 3 };
 enum { TR_READ, TR_WRITE, TR_FETCH };
 enum { STATE_GENPC = -1, STATE_GENPCBASE = -2, STATE_GENFLAGS = -3, STATE_GENSP = -4 };
@@ -121,50 +122,270 @@ std::string string_format(const char *format, Args... args)
 }
 inline std::string string_format(const char *text) { return text; }
 
-// ---- time ----
+// ---- time: MAME's attotime (src/emu/attotime.h and .cpp), the same arithmetic to the attosecond ----
+
+typedef s64 attoseconds_t;
+typedef s32 seconds_t;
+constexpr attoseconds_t ATTOSECONDS_PER_SECOND_SQRT = 1'000'000'000;
+constexpr attoseconds_t ATTOSECONDS_PER_SECOND = ATTOSECONDS_PER_SECOND_SQRT * ATTOSECONDS_PER_SECOND_SQRT;
+constexpr seconds_t ATTOTIME_MAX_SECONDS = 1'000'000'000;
+template <typename T> constexpr attoseconds_t HZ_TO_ATTOSECONDS(T x) { return attoseconds_t(ATTOSECONDS_PER_SECOND / x); }
+
+// MAME's eminline.h helpers, as its x86-64 builds compute them
+inline u64 mulu_32x32(u32 a, u32 b) { return u64(a) * u64(b); }
+inline s64 mul_32x32(s32 a, s32 b) { return s64(a) * s64(b); }
+inline u32 divu_64x32_rem(u64 a, u32 b, u32 &remainder) { remainder = u32(a % b); return u32(a / b); }
+inline u32 divu_64x32(u64 a, u32 b) { return u32(a / b); }
+inline u64 muldivu_64(u64 a, u64 b, u64 c) { return u64((unsigned __int128)a * b / c); }
 
 class attotime
 {
 public:
-	constexpr attotime() = default;
-	constexpr explicit attotime(double seconds) : m_seconds(seconds) {}
-	static const attotime zero;
+	constexpr attotime() noexcept : m_seconds(0), m_attoseconds(0) {}
+	constexpr attotime(seconds_t secs, attoseconds_t attos) noexcept : m_seconds(secs), m_attoseconds(attos) {}
+
+	constexpr bool is_zero() const noexcept { return m_seconds == 0 && m_attoseconds == 0; }
+	constexpr bool is_never() const noexcept { return m_seconds >= ATTOTIME_MAX_SECONDS; }
+	constexpr double as_double() const noexcept { return double(m_seconds) + double(m_attoseconds) * 1e-18; }
+	constexpr attoseconds_t as_attoseconds() const noexcept
+	{
+		return (m_seconds == 0) ? m_attoseconds
+		     : (m_seconds == -1) ? (m_attoseconds - ATTOSECONDS_PER_SECOND)
+		     : (m_seconds > 0) ? ATTOSECONDS_PER_SECOND : -ATTOSECONDS_PER_SECOND;
+	}
+	u64 as_ticks(u32 frequency) const;
+	constexpr attoseconds_t attoseconds() const noexcept { return m_attoseconds; }
+	constexpr seconds_t seconds() const noexcept { return m_seconds; }
+
+	static attotime from_ticks(u64 ticks, u32 frequency);
+	static attotime from_hz(u32 frequency)
+	{
+		return (frequency > 1) ? attotime(0, HZ_TO_ATTOSECONDS(frequency)) : (frequency == 1) ? attotime(1, 0) : never;
+	}
+
+	attotime &operator+=(const attotime &right) noexcept;
+	attotime &operator-=(const attotime &right) noexcept;
+	attotime &operator*=(u32 factor);
+	attotime &operator/=(u32 factor);
+
+	seconds_t m_seconds;
+	attoseconds_t m_attoseconds;
+
 	static const attotime never;
-	double as_double() const { return m_seconds; }
-	bool is_never() const { return std::isinf(m_seconds); }
-	attotime operator+(const attotime &other) const { return attotime(m_seconds + other.m_seconds); }
-	attotime operator-(const attotime &other) const { return attotime(m_seconds - other.m_seconds); }
-	attotime operator*(u64 factor) const { return attotime(m_seconds * double(factor)); }
-	attotime operator/(u64 divisor) const { return attotime(m_seconds / double(divisor)); }
-	bool operator<(const attotime &other) const { return m_seconds < other.m_seconds; }
-private:
-	double m_seconds = 0;
+	static const attotime zero;
 };
-inline const attotime attotime::zero = attotime(0.0);
-inline const attotime attotime::never = attotime(std::numeric_limits<double>::infinity());
+inline const attotime attotime::zero(0, 0);
+inline const attotime attotime::never(ATTOTIME_MAX_SECONDS, 0);
 
-class device_t;
+inline attotime operator+(const attotime &left, const attotime &right) noexcept
+{
+	attotime result;
+	if (left.m_seconds >= ATTOTIME_MAX_SECONDS || right.m_seconds >= ATTOTIME_MAX_SECONDS)
+		return attotime::never;
+	result.m_attoseconds = left.m_attoseconds + right.m_attoseconds;
+	result.m_seconds = left.m_seconds + right.m_seconds;
+	if (result.m_attoseconds >= ATTOSECONDS_PER_SECOND) {
+		result.m_attoseconds -= ATTOSECONDS_PER_SECOND;
+		result.m_seconds++;
+	}
+	if (result.m_seconds >= ATTOTIME_MAX_SECONDS)
+		return attotime::never;
+	return result;
+}
+inline attotime &attotime::operator+=(const attotime &right) noexcept
+{
+	if (m_seconds >= ATTOTIME_MAX_SECONDS || right.m_seconds >= ATTOTIME_MAX_SECONDS)
+		return *this = never;
+	m_attoseconds += right.m_attoseconds;
+	m_seconds += right.m_seconds;
+	if (m_attoseconds >= ATTOSECONDS_PER_SECOND) {
+		m_attoseconds -= ATTOSECONDS_PER_SECOND;
+		m_seconds++;
+	}
+	if (m_seconds >= ATTOTIME_MAX_SECONDS)
+		return *this = never;
+	return *this;
+}
+inline attotime operator-(const attotime &left, const attotime &right) noexcept
+{
+	attotime result;
+	if (left.m_seconds >= ATTOTIME_MAX_SECONDS)
+		return attotime::never;
+	result.m_attoseconds = left.m_attoseconds - right.m_attoseconds;
+	result.m_seconds = left.m_seconds - right.m_seconds;
+	if (result.m_attoseconds < 0) {
+		result.m_attoseconds += ATTOSECONDS_PER_SECOND;
+		result.m_seconds--;
+	}
+	return result;
+}
+inline attotime &attotime::operator-=(const attotime &right) noexcept
+{
+	if (m_seconds >= ATTOTIME_MAX_SECONDS)
+		return *this = never;
+	m_attoseconds -= right.m_attoseconds;
+	m_seconds -= right.m_seconds;
+	if (m_attoseconds < 0) {
+		m_attoseconds += ATTOSECONDS_PER_SECOND;
+		m_seconds--;
+	}
+	return *this;
+}
+inline attotime &attotime::operator*=(u32 factor)
+{
+	if (m_seconds >= ATTOTIME_MAX_SECONDS)
+		return *this = never;
+	if (factor == 0)
+		return *this = zero;
+	u32 attolo;
+	const u32 attohi = divu_64x32_rem(u64(m_attoseconds), u32(ATTOSECONDS_PER_SECOND_SQRT), attolo);
+	u64 temp = mulu_32x32(attolo, factor);
+	u32 reslo;
+	temp = divu_64x32_rem(temp, u32(ATTOSECONDS_PER_SECOND_SQRT), reslo);
+	temp += mulu_32x32(attohi, factor);
+	u32 reshi;
+	temp = divu_64x32_rem(temp, u32(ATTOSECONDS_PER_SECOND_SQRT), reshi);
+	temp += mulu_32x32(u32(m_seconds), factor);
+	if (temp >= u64(ATTOTIME_MAX_SECONDS))
+		return *this = never;
+	m_seconds = seconds_t(temp);
+	m_attoseconds = attoseconds_t(reslo) + mul_32x32(s32(reshi), s32(ATTOSECONDS_PER_SECOND_SQRT));
+	return *this;
+}
+inline attotime &attotime::operator/=(u32 factor)
+{
+	if (m_seconds >= ATTOTIME_MAX_SECONDS)
+		return *this = never;
+	if (factor == 0)
+		return *this;
+	u32 attolo;
+	const u32 attohi = divu_64x32_rem(u64(m_attoseconds), u32(ATTOSECONDS_PER_SECOND_SQRT), attolo);
+	u32 remainder;
+	m_seconds = seconds_t(divu_64x32_rem(u64(m_seconds), factor, remainder));
+	u64 temp = s64(attohi) + mulu_32x32(remainder, u32(ATTOSECONDS_PER_SECOND_SQRT));
+	const u32 reshi = divu_64x32_rem(temp, factor, remainder);
+	temp = attolo + mulu_32x32(remainder, u32(ATTOSECONDS_PER_SECOND_SQRT));
+	const u32 reslo = divu_64x32_rem(temp, factor, remainder);
+	m_attoseconds = attoseconds_t(reslo) + attoseconds_t(mulu_32x32(reshi, u32(ATTOSECONDS_PER_SECOND_SQRT)));
+	if (remainder >= factor / 2)
+		if (++m_attoseconds >= ATTOSECONDS_PER_SECOND) {
+			m_attoseconds = 0;
+			m_seconds++;
+		}
+	return *this;
+}
+inline attotime operator*(const attotime &left, u32 factor) { attotime result = left; result *= factor; return result; }
+inline attotime operator*(u32 factor, const attotime &right) { attotime result = right; result *= factor; return result; }
+inline attotime operator/(const attotime &left, u32 factor) { attotime result = left; result /= factor; return result; }
+inline constexpr bool operator==(const attotime &l, const attotime &r) noexcept { return l.m_seconds == r.m_seconds && l.m_attoseconds == r.m_attoseconds; }
+inline constexpr bool operator!=(const attotime &l, const attotime &r) noexcept { return !(l == r); }
+inline constexpr bool operator<(const attotime &l, const attotime &r) noexcept
+{ return l.m_seconds < r.m_seconds || (l.m_seconds == r.m_seconds && l.m_attoseconds < r.m_attoseconds); }
+inline constexpr bool operator<=(const attotime &l, const attotime &r) noexcept
+{ return l.m_seconds < r.m_seconds || (l.m_seconds == r.m_seconds && l.m_attoseconds <= r.m_attoseconds); }
+inline constexpr bool operator>(const attotime &l, const attotime &r) noexcept { return r < l; }
+inline constexpr bool operator>=(const attotime &l, const attotime &r) noexcept { return r <= l; }
+inline u64 attotime::as_ticks(u32 frequency) const
+{
+	const u32 fracticks = u32((attotime(0, m_attoseconds) * frequency).m_seconds);
+	return mulu_32x32(u32(m_seconds), frequency) + fracticks;
+}
+inline attotime attotime::from_ticks(u64 ticks, u32 frequency)
+{
+	if (frequency > 0) {
+		const attoseconds_t attos_per_tick = HZ_TO_ATTOSECONDS(frequency);
+		if (ticks < frequency)
+			return attotime(0, attoseconds_t(ticks) * attos_per_tick);
+		u32 remainder;
+		const s32 secs = s32(divu_64x32_rem(ticks, frequency, remainder));
+		return attotime(secs, attoseconds_t(u64(remainder) * u64(attos_per_tick)));
+	}
+	return attotime::never;
+}
 
-// a timer on its device's time: the host fires the ones that are due (device_t::fire_timers)
+// ---- the scheduler: MAME's device_scheduler and emu_timer (src/emu/schedule.cpp), the same order of events ----
+
+class device_scheduler;
+class device_execute_interface;
+
 class emu_timer
 {
 public:
-	emu_timer(device_t &device, std::function<void(s32)> callback) : m_device(device), m_callback(std::move(callback)) {}
-	void adjust(attotime duration, s32 param = 0, attotime period = attotime::never);
-	void enable(bool enabled = true) { m_enabled = enabled; }
-	bool enabled() const { return m_enabled && !m_expire.is_never(); }
-	attotime elapsed() const;
-	attotime remaining() const;
-	attotime expire() const { return m_expire; }
+	emu_timer &init(device_scheduler &scheduler, std::function<void(s32)> callback, attotime start_delay, s32 param, bool temporary);
+	bool enabled() const { return m_enabled; }
 	s32 param() const { return m_param; }
-	void fire();
-private:
-	device_t &m_device;
+	void set_param(s32 param) { m_param = param; }
+	bool enable(bool enable = true) noexcept;
+	void adjust(attotime start_delay, s32 param = 0, const attotime &period = attotime::never) noexcept;
+	void reset(const attotime &duration = attotime::never) noexcept { adjust(duration, m_param, m_period); }
+	attotime elapsed() const noexcept;
+	attotime remaining() const noexcept;
+	attotime start() const { return m_start; }
+	attotime expire() const { return m_expire; }
+	attotime period() const { return m_period; }
+
+	device_scheduler *m_scheduler = nullptr;
+	emu_timer *m_next = nullptr, *m_prev = nullptr;
 	std::function<void(s32)> m_callback;
-	attotime m_start, m_expire = attotime::never, m_period = attotime::never;
 	s32 m_param = 0;
-	bool m_enabled = true;
+	bool m_enabled = false, m_temporary = false;
+	attotime m_period, m_start, m_expire;
+
+	void schedule_next_period() noexcept;
 };
+
+class device_scheduler
+{
+public:
+	device_scheduler();
+	attotime time() const noexcept;
+	emu_timer *timer_alloc(std::function<void(s32)> callback);
+	void timer_set(const attotime &duration, std::function<void(s32)> callback, s32 param = 0);
+	void synchronize(std::function<void(s32)> callback = {}, s32 param = 0) { timer_set(attotime::zero, std::move(callback), param); }
+	void timeslice();
+	void abort_timeslice() noexcept;
+	device_execute_interface *currently_executing() const noexcept { return m_executing_device; }
+	emu_timer *first_timer() const { return m_timer_list; }
+	void add_execute(device_execute_interface &exec) { m_devices.push_back(&exec); m_execute_list_valid = false; }
+	void suspend_resume_changed() { m_suspend_changes_pending = true; }
+	attotime basetime() const { return m_basetime; }
+
+	emu_timer &timer_list_insert(emu_timer &timer);
+	emu_timer &timer_list_remove(emu_timer &timer);
+
+	emu_timer *m_callback_timer = nullptr;
+	bool m_callback_timer_modified = false;
+	attotime m_callback_timer_expire_time;
+
+private:
+	void rebuild_execute_list();
+	void apply_suspend_changes();
+	void execute_timers();
+	emu_timer &allocate();
+	void reclaim(emu_timer &timer);
+
+	device_execute_interface *m_executing_device = nullptr;
+	std::vector<device_execute_interface *> m_devices, m_execute_list;
+	bool m_execute_list_valid = false;
+	attotime m_basetime;
+	emu_timer *m_timer_list = nullptr, *m_inactive_timers = nullptr;
+	bool m_suspend_changes_pending = true;
+	attoseconds_t m_quantum = 0;
+	std::vector<std::unique_ptr<emu_timer>> m_storage;
+	std::vector<emu_timer *> m_free;
+};
+
+// one machine: its scheduler
+class running_machine
+{
+public:
+	bool side_effects_disabled() const { return false; }
+	device_scheduler &scheduler() { return m_scheduler; }
+	attotime time() const noexcept { return m_scheduler.time(); }
+private:
+	device_scheduler m_scheduler;
+};
+inline running_machine &the_machine() { static running_machine machine; return machine; }
 
 // ---- memory ----
 
@@ -542,17 +763,12 @@ private:
 	int m_index;
 };
 
-class running_machine
-{
-public:
-	bool side_effects_disabled() const { return false; }
-};
-
 class device_t
 {
 public:
 	device_t(const machine_config &config, device_type type, const char *tag, device_t *owner, u32 clock)
-		: m_clock(clock) { (void)config; (void)type; (void)tag; (void)owner; }
+		: m_clock(clock), m_attoseconds_per_clock(clock == 0 ? 0 : HZ_TO_ATTOSECONDS(clock))
+	{ (void)config; (void)type; (void)tag; (void)owner; }
 	virtual ~device_t() = default;
 
 	std::function<void(const std::string &)> log_handler;
@@ -560,41 +776,31 @@ public:
 	void logerror(const char *format, Args... args) { if (log_handler) log_handler(string_format(format, args...)); }
 
 	u32 clock() const { return m_clock; }
-	running_machine &machine() { return m_machine; }
-	// the device's time, which the host sets before running it and before firing its timers
-	attotime local_time() const { return m_time; }
-	void set_local_time(attotime time) { m_time = time; }
-	attotime clocks_to_attotime(u64 clocks) const { return attotime(double(clocks) / double(m_clock)); }
-	u64 attotime_to_clocks(const attotime &time) const { return u64(time.as_double() * double(m_clock) + 0.5); }
+	running_machine &machine() const { return the_machine(); }
+
+	// MAME's device_t::clocks_to_attotime and attotime_to_clocks
+	attotime clocks_to_attotime(u64 numclocks) const noexcept
+	{
+		if (m_clock == 0)
+			return attotime::never;
+		if (numclocks < m_clock)
+			return attotime(0, attoseconds_t(numclocks) * m_attoseconds_per_clock);
+		u32 remainder;
+		const u32 quotient = divu_64x32_rem(numclocks, m_clock, remainder);
+		return attotime(seconds_t(quotient), attoseconds_t(u64(remainder) * u64(m_attoseconds_per_clock)));
+	}
+	u64 attotime_to_clocks(const attotime &duration) const noexcept
+	{
+		if (m_clock == 0)
+			return 0;
+		return mulu_32x32(u32(duration.seconds()), m_clock) + u64(duration.attoseconds()) / u64(m_attoseconds_per_clock);
+	}
 
 	template <typename Class>
 	emu_timer *timer_alloc(void (Class::*callback)(s32), const char *name, Class *object)
 	{
 		(void)name;
-		m_timers.push_back(std::make_unique<emu_timer>(*this, [object, callback](s32 param) { (object->*callback)(param); }));
-		return m_timers.back().get();
-	}
-	// the earliest a timer of the device is due (never: none)
-	attotime next_timer() const
-	{
-		attotime earliest = attotime::never;
-		for (const auto &timer : m_timers)
-			if (timer->enabled() && timer->expire() < earliest)
-				earliest = timer->expire();
-		return earliest;
-	}
-	// fires the timers due by the device's time, in their order
-	void fire_timers()
-	{
-		for (;;) {
-			emu_timer *due = nullptr;
-			for (auto &timer : m_timers)
-				if (timer->enabled() && !(m_time < timer->expire()) && (!due || timer->expire() < due->expire()))
-					due = timer.get();
-			if (!due)
-				return;
-			due->fire();
-		}
+		return machine().scheduler().timer_alloc([object, callback](s32 param) { (object->*callback)(param); });
 	}
 
 	std::map<std::string, std::vector<u16>> m_shares;
@@ -603,35 +809,12 @@ protected:
 	virtual void device_start() {}
 	virtual void device_reset() {}
 	virtual void device_post_load() {}
-	void notify_clock_changed() {}
+	virtual void interface_clock_changed() {}
+	void notify_clock_changed() { interface_clock_changed(); }
 
 	u32 m_clock;
-	running_machine m_machine;
-	attotime m_time;
-	std::vector<std::unique_ptr<emu_timer>> m_timers;
+	attoseconds_t m_attoseconds_per_clock;
 };
-
-inline void emu_timer::adjust(attotime duration, s32 param, attotime period)
-{
-	m_start = m_device.local_time();
-	m_expire = duration.is_never() ? attotime::never : m_start + duration;
-	m_param = param;
-	m_period = period;
-	m_enabled = true;
-}
-inline attotime emu_timer::elapsed() const { return m_device.local_time() - m_start; }
-inline attotime emu_timer::remaining() const { return m_expire.is_never() ? attotime::never : m_expire - m_device.local_time(); }
-inline void emu_timer::fire()
-{
-	attotime when = m_expire;
-	if (m_period.is_never())
-		m_expire = attotime::never;
-	else {
-		m_start = when;
-		m_expire = when + m_period;
-	}
-	m_callback(m_param);
-}
 
 template <typename T>
 class shared_ptr_finder
@@ -660,7 +843,168 @@ public:
 	using space_config_vector = std::vector<std::pair<int, const address_space_config *>>;
 };
 
-class cpu_device : public device_t, public device_memory_interface
+// ---- MAME's device_execute_interface (src/emu/diexec.cpp): time, suspension, input lines ----
+
+enum : u32
+{
+	SUSPEND_REASON_HALT = 0x0001,
+	SUSPEND_REASON_RESET = 0x0002,
+	SUSPEND_REASON_SPIN = 0x0004,
+	SUSPEND_REASON_TRIGGER = 0x0008,
+	SUSPEND_REASON_DISABLE = 0x0010,
+	SUSPEND_REASON_TIMESLICE = 0x0020,
+	SUSPEND_REASON_CLOCK = 0x0040,
+	SUSPEND_ANY_REASON = ~0u
+};
+
+class device_execute_interface
+{
+public:
+	virtual ~device_execute_interface() = default;
+
+	bool executing() const noexcept { return the_machine().scheduler().currently_executing() == this; }
+	attotime local_time() const noexcept
+	{
+		if (executing())
+			return m_localtime + cycles_to_attotime(u64(m_cycles_running - *m_icountptr));
+		return m_localtime;
+	}
+	u64 total_cycles() const noexcept
+	{
+		return executing() ? m_totalcycles + u64(m_cycles_running - *m_icountptr) : m_totalcycles;
+	}
+	void abort_timeslice() noexcept
+	{
+		if (!executing())
+			return;
+		if (m_icountptr != nullptr && *m_icountptr > 0) {
+			m_cycles_stolen += *m_icountptr;
+			m_cycles_running -= *m_icountptr;
+			*m_icountptr = 0;
+		}
+	}
+	void suspend(u32 reason, bool eatcycles)
+	{
+		m_nextsuspend |= reason;
+		m_nexteatcycles = eatcycles;
+		suspend_resume_changed();
+	}
+	void resume(u32 reason)
+	{
+		m_nextsuspend &= ~reason;
+		suspend_resume_changed();
+	}
+	bool suspended(u32 reason = SUSPEND_ANY_REASON) const noexcept { return (m_nextsuspend & reason) != 0; }
+
+	// MAME's set_input_line: queued, then applied in a timer at once (set_state_synced, empty_event_queue)
+	void set_input_line(int line, int state) { input(line).set_state_synced(state); }
+	int input_state(int line) { return input(line).m_curstate; }
+
+	// the scheduler's
+	virtual void run() = 0;
+	attotime m_localtime;
+	int m_cycles_running = 0;
+	int m_cycles_stolen = 0;
+	int *m_icountptr = nullptr;
+	u64 m_totalcycles = 0;
+	u32 m_cycles_per_second = 0;
+	attoseconds_t m_attoseconds_per_cycle = 0;
+	s32 m_divisor = 0;
+	u8 m_divshift = 0;
+	u32 m_suspend = 0, m_nextsuspend = 0;
+	bool m_eatcycles = false, m_nexteatcycles = false;
+
+protected:
+	virtual u64 execute_clocks_to_cycles(u64 clocks) const noexcept { return clocks; }
+	virtual u64 execute_cycles_to_clocks(u64 cycles) const noexcept { return cycles; }
+	virtual void execute_set_input(int inputnum, int state) { (void)inputnum; (void)state; }
+	virtual void execute_reset_device() = 0;     // device().reset()
+	virtual attotime execute_clocks_to_attotime(u64 clocks) const noexcept = 0;
+	virtual u32 execute_clock() const noexcept = 0;
+
+	attotime cycles_to_attotime(u64 cycles) const noexcept { return execute_clocks_to_attotime(execute_cycles_to_clocks(cycles)); }
+
+	// interface_clock_changed
+	void execute_clock_changed()
+	{
+		m_cycles_per_second = u32(execute_clocks_to_cycles(execute_clock()));
+		m_attoseconds_per_cycle = HZ_TO_ATTOSECONDS(m_cycles_per_second);
+		s64 attos = m_attoseconds_per_cycle;
+		m_divshift = 0;
+		while (attos >= (1L << 31)) {
+			m_divshift++;
+			attos >>= 1;
+		}
+		m_divisor = s32(attos);
+	}
+	// interface_pre_reset
+	void execute_pre_reset()
+	{
+		m_totalcycles = 0;
+		resume(SUSPEND_ANY_REASON);
+	}
+
+private:
+	struct device_input
+	{
+		device_execute_interface *m_execute = nullptr;
+		int m_linenum = 0;
+		int m_curstate = CLEAR_LINE;
+		s32 m_queue[32] = {};
+		int m_qindex = 0;
+
+		void set_state_synced(int state)
+		{
+			int event_index = m_qindex++;
+			if (event_index >= int(std::size(m_queue))) {
+				m_qindex--;
+				empty_event_queue(0);
+				event_index = m_qindex++;
+			}
+			if (event_index < int(std::size(m_queue))) {
+				m_queue[event_index] = state & 0xff;
+				if (event_index == 0)
+					the_machine().scheduler().synchronize([this](s32 param) { empty_event_queue(param); });
+			}
+		}
+		void empty_event_queue(s32)
+		{
+			for (int curevent = 0; curevent < m_qindex; curevent++) {
+				m_curstate = m_queue[curevent] & 0xff;
+				if (m_linenum == INPUT_LINE_RESET) {
+					if (m_curstate == ASSERT_LINE)
+						m_execute->suspend(SUSPEND_REASON_RESET, true);
+					else if (m_execute->suspended(SUSPEND_REASON_RESET)) {
+						m_execute->execute_reset_device();
+						m_execute->resume(SUSPEND_REASON_RESET);
+					}
+				} else if (m_linenum == INPUT_LINE_HALT) {
+					if (m_curstate == ASSERT_LINE)
+						m_execute->suspend(SUSPEND_REASON_HALT, true);
+					else if (m_curstate == CLEAR_LINE)
+						m_execute->resume(SUSPEND_REASON_HALT);
+				} else
+					m_execute->execute_set_input(m_linenum, m_curstate == CLEAR_LINE ? CLEAR_LINE : ASSERT_LINE);
+			}
+			m_qindex = 0;
+		}
+	};
+	device_input &input(int line)
+	{
+		device_input &found = m_inputs[line];
+		found.m_execute = this;
+		found.m_linenum = line;
+		return found;
+	}
+	void suspend_resume_changed()
+	{
+		the_machine().scheduler().suspend_resume_changed();
+		abort_timeslice();
+	}
+	std::map<int, device_input> m_inputs;
+};
+
+class cpu_device : public device_t, public device_memory_interface, public device_execute_interface
 {
 public:
 	cpu_device(const machine_config &config, device_type type, const char *tag, device_t *owner, u32 clock)
@@ -671,7 +1015,7 @@ public:
 	std::function<int(int)> irq_acknowledge;          // the vector an interrupt's acknowledge reads
 	std::function<void(int)> exception_hook;
 
-	// builds the internal maps, then starts the device
+	// builds the internal maps, starts the device and joins the scheduler
 	void start()
 	{
 		for (auto [index, config] : memory_space_config()) {
@@ -692,19 +1036,14 @@ public:
 			}
 		}
 		device_start();
+		if (!m_icountptr)
+			m_icountptr = &m_dummy_icount;
+		execute_clock_changed();
+		machine().scheduler().add_execute(*this);
 	}
-	void reset() { device_reset(); }
-	// runs about 'clocks' of the device's clock; the clocks it ran
-	u64 run_clocks(u64 clocks)
-	{
-		const u64 cycles = execute_clocks_to_cycles(clocks);
-		if (cycles == 0)
-			return 0;
-		*m_icountptr = int(cycles);
-		execute_run();
-		return execute_cycles_to_clocks(u64(int(cycles) - *m_icountptr));
-	}
-	void set_input_line(int line, int state) { execute_set_input(line, state); }
+	// device_t::reset: the execute interface's pre-reset, then the device's
+	void reset() { execute_pre_reset(); device_reset(); }
+	void run() override { execute_run(); }
 	address_space &space(int index = AS_PROGRAM) { return m_spaces[index]; }
 	u32 state_value(int index)
 	{
@@ -733,14 +1072,11 @@ protected:
 		state_entry &mask(u64) { return *this; }
 	};
 
-	virtual u64 execute_clocks_to_cycles(u64 clocks) const noexcept { return clocks; }
-	virtual u64 execute_cycles_to_clocks(u64 cycles) const noexcept { return cycles; }
 	virtual u32 execute_min_cycles() const noexcept { return 1; }
 	virtual u32 execute_max_cycles() const noexcept { return 1; }
 	virtual u32 execute_default_irq_vector(int inputnum) const noexcept { (void)inputnum; return 0; }
 	virtual bool execute_input_edge_triggered(int inputnum) const noexcept { (void)inputnum; return false; }
 	virtual void execute_run() = 0;
-	virtual void execute_set_input(int inputnum, int state) { (void)inputnum; (void)state; }
 	virtual space_config_vector memory_space_config() const = 0;
 	virtual bool memory_translate(int spacenum, int intention, offs_t &address, address_space *&target_space)
 	{ (void)spacenum; (void)intention; (void)address; (void)target_space; return true; }
@@ -748,6 +1084,11 @@ protected:
 	virtual void state_export(const device_state_entry &entry) { (void)entry; }
 	virtual void state_string_export(const device_state_entry &entry, std::string &text) const { (void)entry; (void)text; }
 	virtual std::unique_ptr<util::disasm_interface> create_disassembler() { return nullptr; }
+
+	void execute_reset_device() override { reset(); }
+	attotime execute_clocks_to_attotime(u64 clocks) const noexcept override { return clocks_to_attotime(clocks); }
+	u32 execute_clock() const noexcept override { return clock(); }
+	void interface_clock_changed() override { execute_clock_changed(); }
 
 	void set_icountptr(int &icount) { m_icountptr = &icount; }
 	template <typename... Args> void save_item(Args &&...) {}
@@ -778,8 +1119,250 @@ protected:
 private:
 	address_space m_spaces[4];
 	int m_dummy_icount = 0;
-	int *m_icountptr = &m_dummy_icount;
 	std::map<int, std::function<u32()>> m_state;
 	std::map<int, std::function<void(u32)>> m_state_set;
 	state_entry m_state_entry;
 };
+
+// ---- the scheduler's code (MAME's schedule.cpp) ----
+
+inline emu_timer &emu_timer::init(device_scheduler &scheduler, std::function<void(s32)> callback, attotime start_delay, s32 param, bool temporary)
+{
+	m_scheduler = &scheduler;
+	m_next = m_prev = nullptr;
+	m_callback = std::move(callback);
+	m_param = param;
+	m_temporary = temporary;
+	m_period = attotime::never;
+	m_start = m_scheduler->time();
+	m_expire = m_start + start_delay;
+	m_enabled = !m_expire.is_never();
+	m_scheduler->timer_list_insert(*this);
+	if (this == m_scheduler->first_timer())
+		m_scheduler->abort_timeslice();
+	return *this;
+}
+inline bool emu_timer::enable(bool enable) noexcept
+{
+	const bool old = m_enabled;
+	if (old != enable) {
+		m_enabled = enable;
+		m_scheduler->timer_list_remove(*this);
+		m_scheduler->timer_list_insert(*this);
+	}
+	return old;
+}
+inline void emu_timer::adjust(attotime start_delay, s32 param, const attotime &period) noexcept
+{
+	if (m_scheduler->m_callback_timer == this)
+		m_scheduler->m_callback_timer_modified = true;
+	m_param = param;
+	m_enabled = true;
+	if (start_delay.seconds() < 0)
+		start_delay = attotime::zero;
+	m_start = m_scheduler->time();
+	m_expire = m_start + start_delay;
+	m_period = period;
+	m_scheduler->timer_list_remove(*this);
+	m_scheduler->timer_list_insert(*this);
+	if (this == m_scheduler->first_timer())
+		m_scheduler->abort_timeslice();
+}
+inline attotime emu_timer::elapsed() const noexcept { return m_scheduler->time() - m_start; }
+inline attotime emu_timer::remaining() const noexcept
+{
+	const attotime curtime = m_scheduler->time();
+	if (curtime >= m_expire)
+		return attotime::zero;
+	return m_expire - curtime;
+}
+inline void emu_timer::schedule_next_period() noexcept
+{
+	m_start = m_expire;
+	m_expire += m_period;
+	m_scheduler->timer_list_remove(*this);
+	m_scheduler->timer_list_insert(*this);
+}
+
+inline device_scheduler::device_scheduler()
+{
+	// a never-expiring timer always at the end of the list
+	emu_timer &sentinel = allocate();
+	sentinel.m_scheduler = this;
+	sentinel.m_temporary = true;
+	sentinel.m_expire = attotime::never;
+	sentinel.m_enabled = false;
+	m_timer_list = &sentinel;
+}
+inline emu_timer &device_scheduler::allocate()
+{
+	if (!m_free.empty()) {
+		emu_timer *timer = m_free.back();
+		m_free.pop_back();
+		*timer = emu_timer();
+		return *timer;
+	}
+	m_storage.push_back(std::make_unique<emu_timer>());
+	return *m_storage.back();
+}
+inline void device_scheduler::reclaim(emu_timer &timer)
+{
+	timer.m_callback = nullptr;
+	m_free.push_back(&timer);
+}
+inline attotime device_scheduler::time() const noexcept
+{
+	if (m_callback_timer != nullptr)
+		return m_callback_timer_expire_time;
+	return (m_executing_device != nullptr) ? m_executing_device->local_time() : m_basetime;
+}
+inline emu_timer *device_scheduler::timer_alloc(std::function<void(s32)> callback)
+{
+	return &allocate().init(*this, std::move(callback), attotime::never, 0, false);
+}
+inline void device_scheduler::timer_set(const attotime &duration, std::function<void(s32)> callback, s32 param)
+{
+	allocate().init(*this, std::move(callback), duration, param, true);
+}
+inline void device_scheduler::abort_timeslice() noexcept
+{
+	if (m_executing_device != nullptr)
+		m_executing_device->abort_timeslice();
+}
+inline emu_timer &device_scheduler::timer_list_insert(emu_timer &timer)
+{
+	if (!timer.m_expire.is_never() && timer.m_enabled) {
+		emu_timer *prevtimer = nullptr;
+		for (emu_timer *curtimer = m_timer_list; curtimer; prevtimer = curtimer, curtimer = curtimer->m_next)
+			if (curtimer->m_expire > timer.m_expire) {
+				timer.m_prev = prevtimer;
+				timer.m_next = curtimer;
+				if (prevtimer)
+					prevtimer->m_next = &timer;
+				else
+					m_timer_list = &timer;
+				curtimer->m_prev = &timer;
+				return timer;
+			}
+		if (prevtimer)
+			prevtimer->m_next = &timer;
+		else
+			m_timer_list = &timer;
+		timer.m_prev = prevtimer;
+		timer.m_next = nullptr;
+	} else {
+		if (m_inactive_timers)
+			m_inactive_timers->m_prev = &timer;
+		timer.m_next = m_inactive_timers;
+		timer.m_prev = nullptr;
+		m_inactive_timers = &timer;
+	}
+	return timer;
+}
+inline emu_timer &device_scheduler::timer_list_remove(emu_timer &timer)
+{
+	if (timer.m_prev)
+		timer.m_prev->m_next = timer.m_next;
+	else if (&timer == m_timer_list)
+		m_timer_list = timer.m_next;
+	else if (&timer == m_inactive_timers)
+		m_inactive_timers = timer.m_next;
+	if (timer.m_next)
+		timer.m_next->m_prev = timer.m_prev;
+	return timer;
+}
+inline void device_scheduler::rebuild_execute_list()
+{
+	if (m_quantum == 0)
+		m_quantum = HZ_TO_ATTOSECONDS(60);     // MAME's default: no machine quantum, 60 Hz
+	m_execute_list.clear();
+	for (device_execute_interface *exec : m_devices)
+		if (exec->m_suspend == 0)
+			m_execute_list.push_back(exec);
+	for (device_execute_interface *exec : m_devices)
+		if (exec->m_suspend != 0)
+			m_execute_list.push_back(exec);
+	m_execute_list_valid = true;
+}
+inline void device_scheduler::apply_suspend_changes()
+{
+	u32 suspendchanged = 0;
+	for (device_execute_interface *exec : m_execute_list) {
+		suspendchanged |= exec->m_suspend ^ exec->m_nextsuspend;
+		exec->m_suspend = exec->m_nextsuspend;
+		exec->m_nextsuspend &= ~SUSPEND_REASON_TIMESLICE;
+		exec->m_eatcycles = exec->m_nexteatcycles;
+	}
+	if (suspendchanged != 0)
+		rebuild_execute_list();
+	else
+		m_suspend_changes_pending = false;
+}
+inline void device_scheduler::timeslice()
+{
+	if (!m_execute_list_valid)
+		rebuild_execute_list();
+	while (m_basetime < m_timer_list->m_expire) {
+		attotime target(m_basetime + attotime(0, m_quantum));
+		if (m_timer_list->m_expire < target)
+			target = m_timer_list->m_expire;
+		if (m_suspend_changes_pending)
+			apply_suspend_changes();
+		for (device_execute_interface *exec : m_execute_list) {
+			if ((exec->m_suspend == 0 || exec->m_eatcycles) && target.seconds() >= exec->m_localtime.seconds()) {
+				attoseconds_t delta = target.attoseconds() - exec->m_localtime.attoseconds();
+				if (delta < 0 && target.seconds() > exec->m_localtime.seconds())
+					delta += ATTOSECONDS_PER_SECOND;
+				if (exec->m_attoseconds_per_cycle == 0)
+					exec->m_localtime = target;
+				else if (delta >= exec->m_attoseconds_per_cycle) {
+					int ran = exec->m_cycles_running = int(divu_64x32(u64(delta) >> exec->m_divshift, u32(exec->m_divisor)));
+					if (exec->m_suspend == 0) {
+						exec->m_cycles_stolen = 0;
+						m_executing_device = exec;
+						*exec->m_icountptr = exec->m_cycles_running;
+						exec->run();
+						ran -= *exec->m_icountptr;
+						ran -= exec->m_cycles_stolen;
+					}
+					exec->m_totalcycles += u64(ran);
+					attotime deltatime;
+					if (u32(ran) < exec->m_cycles_per_second)
+						deltatime = attotime(0, exec->m_attoseconds_per_cycle * ran);
+					else {
+						u32 remainder;
+						const s32 secs = s32(divu_64x32_rem(u64(ran), exec->m_cycles_per_second, remainder));
+						deltatime = attotime(secs, attoseconds_t(u64(remainder) * u64(exec->m_attoseconds_per_cycle)));
+					}
+					exec->m_localtime += deltatime;
+					if (exec->m_localtime < target)
+						target = std::max(exec->m_localtime, m_basetime);
+				}
+			}
+		}
+		m_executing_device = nullptr;
+		m_basetime = target;
+	}
+	execute_timers();
+}
+inline void device_scheduler::execute_timers()
+{
+	while (m_timer_list->m_expire <= m_basetime) {
+		emu_timer &timer = *m_timer_list;
+		const bool was_enabled = timer.m_enabled;
+		if (timer.m_period.is_zero() || timer.m_period.is_never())
+			timer.m_enabled = false;
+		m_callback_timer_modified = false;
+		m_callback_timer = &timer;
+		m_callback_timer_expire_time = timer.m_expire;
+		if (was_enabled && timer.m_callback)
+			timer.m_callback(timer.m_param);
+		if (!m_callback_timer_modified) {
+			if (!timer.m_temporary)
+				timer.schedule_next_period();
+			else
+				reclaim(timer_list_remove(timer));
+		}
+	}
+	m_callback_timer = nullptr;
+}
