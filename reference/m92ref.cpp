@@ -808,7 +808,14 @@ struct board
 		sound.set_decryption_table(leagueman_table);
 		main.log_handler = [this](const std::string &text) { note("main: " + text); write_trail(); };
 		sound.log_handler = [](const std::string &text) { note("sound: " + text); };
-		main.irq_acknowledge = [this](int) { interrupted = true; return int(pic.acknowledge()); };
+		main.irq_acknowledge = [this](int) {
+			// the interrupted instruction's address (the core has not left it yet): an indirect jump's target
+			// when the jump was the last instruction
+			const u32 cs = main_ps();
+			jumped_to(cs << 16 | main_ip());
+			interrupted = true;
+			return int(pic.acknowledge());
+		};
 		sound.irq_acknowledge = [](int) { return 0; };
 		main.instruction_hook = [this](offs_t pc) { main_instruction(pc); };
 		sound.instruction_hook = [this](offs_t pc) {
@@ -915,14 +922,20 @@ struct board
 			write_trail();
 		}
 		recent[recent_next++ % recent.size()] = u64(here) | u64(main_sp()) << 32 | u64(main_ds()) << 48;
-		if (previous_main != 0xffffffff && !interrupted) {
-			const u32 from = previous_main;
-			const u32 linear = ((from >> 16) << 4) + (from & 0xffff);
-			if (indirect(linear & 0xfffff))
-				jumps[{ from, here }]++;
-		}
+		if (!interrupted)
+			jumped_to(here);
 		interrupted = false;
 		previous_main = here;
+	}
+	// the instruction before 'here' was an indirect jump or call: 'here' is its target
+	void jumped_to(u32 here)
+	{
+		if (previous_main == 0xffffffff)
+			return;
+		const u32 from = previous_main;
+		const u32 linear = ((from >> 16) << 4) + (from & 0xffff);
+		if (indirect(linear & 0xfffff))
+			jumps[{ from, here }]++;
 	}
 
 	// ---- running ----

@@ -5,13 +5,14 @@ Description: the static analysis of the main program (the V33's) from its vector
 
 The code is found by following it from its roots: the reset vector (0xFFFF0, a far jump), the interrupt vector
 table in ROM at 0x00000 (the uPD71059's vectors 32-39 and the CPU's own; each distinct handler once), and the
-entries of symbols.txt (`code CS:IP [name]`). Every instruction is decoded at its segment and offset
-(tools/v33/disassembler.py), branches and calls followed in their segment, far ones to theirs. What the analysis
-cannot follow yet is reported: jumps and calls through registers or memory (tables of handlers: the reference's
-traces will name their targets), and code in the bank's window (0xA0000-0xBFFFF: which page it runs depends on
-port 0x20).
+entries of symbols.txt (`code CS:IP [name]`, the handlers of `table` lines, and the targets of `targets` lines:
+the indirect jumps' and calls' targets the reference saw, tools/traces_to_symbols.py). Every instruction is
+decoded at its segment and offset (tools/v33/disassembler.py), branches and calls followed in their segment, far
+ones to theirs. What the analysis cannot follow is reported: jumps and calls through registers or memory that
+the traces never took, and code in the bank's window (0xA0000-0xBFFFF: which page it runs depends on port 0x20).
 
-Usage: python tools/disassemble.py [ROM set] [--listing build/listing.txt]
+Usage: python tools/disassemble.py [ROM set] [--listing build/listing.txt] [--coverage FILE...]
+--coverage takes m92ref's --coverage files and reports how much of what the game ran the analysis finds.
 Writes the listing (every instruction found, by address, with the functions' and handlers' labels) and prints the
 summary: instructions, functions, the indirect jumps and calls, the bank's entries.
 """
@@ -35,13 +36,23 @@ VECTOR_NAMES = {0: "divide_error", 1: "single_step", 2: "nmi", 3: "break_3", 4: 
                 6: "invalid_opcode", 32: "irq_vblank", 33: "irq_1", 34: "irq_raster", 35: "irq_sound_reply"}
 
 
-def read_symbols(image):
-    """symbols.txt's code entries, [(cs, ip, name)]: `code CS:IP [name]`, and each handler of a table of near
-    offsets, `table CS:IP COUNT [name]` (COUNT words at CS:IP, each an offset in segment CS)."""
+def read_symbols(image, sites=None):
+    """symbols.txt's code entries, [(cs, ip, name)]: `code CS:IP [name]`, each handler of a table of near
+    offsets, `table CS:IP COUNT [name]` (COUNT words at CS:IP, each an offset in segment CS), and each target of
+    `targets SITE TARGET...` (the reference's traces); the sites' targets go into `sites` ({(cs, ip): set})."""
     entries = []
     if SYMBOLS.exists():
         for line in SYMBOLS.read_text().splitlines():
             line = line.split(";")[0]
+            fields = line.split()
+            if fields and fields[0] == "targets" and len(fields) >= 3:
+                site = tuple(int(part, 16) for part in fields[1].split(":"))
+                for field in fields[2:]:
+                    target = tuple(int(part, 16) for part in field.split(":"))
+                    entries.append((target[0], target[1], None))
+                    if sites is not None:
+                        sites.setdefault(site, set()).add(target)
+                continue
             match = re.match(r"\s*code\s+([0-9A-Fa-f]{4}):([0-9A-Fa-f]{4})(?:\s+(\w+))?", line)
             if match:
                 entries.append((int(match[1], 16), int(match[2], 16), match[3]))
@@ -135,6 +146,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("source", nargs="?", default=str(ROOT / "rom"))
     parser.add_argument("--listing", default=str(ROOT / "build" / "listing.txt"))
+    parser.add_argument("--coverage", nargs="+", default=[],
+                        help="m92ref's --coverage files: how much of what the game ran the analysis finds")
     args = parser.parse_args()
     image = rom.build_program(rom.load_set(args.source))
     analysis = Analysis(image)
@@ -143,6 +156,8 @@ def main():
     reset = disassembler.decode(analysis.read, 0xFFFF, 0x0000)
     if reset.flow != "jump" or not reset.targets:
         raise SystemExit(f"the reset vector holds no far jump: {reset.text}")
+    roots.append((0xFFFF, 0x0000))
+    analysis.labels[0xFFFF0] = "reset_vector"
     roots.append(reset.targets[0])
     analysis.labels[(reset.targets[0][0] * 16 + reset.targets[0][1]) & 0xFFFFF] = "reset"
     vectors = defaultdict(list)
@@ -162,7 +177,8 @@ def main():
             analysis.labels[address] = named[0]
         else:
             analysis.labels[address] = f"vector_{numbers[0]}"
-    for cs, ip, name in read_symbols(image):
+    sites = {}
+    for cs, ip, name in read_symbols(image, sites):
         roots.append((cs, ip))
         if name:
             analysis.labels[(cs * 16 + ip) & 0xFFFFF] = name
@@ -178,17 +194,33 @@ def main():
     for instruction in analysis.instructions.values():
         by_segment[instruction.cs] += 1
     print("code segments: " + ", ".join(f"{cs:04X} ({count})" for cs, count in sorted(by_segment.items())))
-    print(f"{len(analysis.indirect)} jumps and calls through a register or memory (the reference's traces will "
-          f"resolve them):")
-    for instruction in sorted(analysis.indirect, key=lambda i: i.address)[:40]:
+    resolved = [i for i in analysis.indirect if (i.cs, i.ip) in sites]
+    unresolved = [i for i in analysis.indirect if (i.cs, i.ip) not in sites]
+    print(f"{len(analysis.indirect)} jumps and calls through a register or memory: {len(resolved)} with the "
+          f"targets the reference saw (symbols.txt), {len(unresolved)} without (never taken in the traces):")
+    for instruction in sorted(unresolved, key=lambda i: i.address)[:40]:
         print(f"  {instruction.cs:04X}:{instruction.ip:04X}  {instruction.text}")
-    if len(analysis.indirect) > 40:
-        print(f"  ... and {len(analysis.indirect) - 40} more (the listing has them all)")
+    if len(unresolved) > 40:
+        print(f"  ... and {len(unresolved) - 40} more")
     print(f"{len(analysis.bank_entries)} entries into the bank's window (0xA0000-0xBFFFF): "
           + ", ".join(f"{cs:04X}:{ip:04X}" for cs, ip in sorted(analysis.bank_entries)[:20]))
     print(f"{len(analysis.outside)} entries outside the ROM: "
           + ", ".join(f"{cs:04X}:{ip:04X}" for cs, ip in sorted(analysis.outside)[:20]))
     print(f"{len(analysis.overlaps)} bytes decoded as part of two instructions")
+    if args.coverage:
+        ran = set()
+        for path in args.coverage:
+            for line in Path(path).read_text().splitlines():
+                match = re.match(r"\s*([0-9A-Fa-f]{4}):([0-9A-Fa-f]{4})", line)
+                if match:
+                    ran.add((int(match[1], 16), int(match[2], 16)))
+        found = {(i.cs, i.ip) for i in analysis.instructions.values()}
+        missing = sorted(ran - found)
+        print(f"coverage: the game ran {len(ran)} instructions, the analysis finds {len(ran) - len(missing)} of them; "
+              f"it finds {len(found - ran)} the traces never ran")
+        if missing:
+            print("  ran, not found: " + ", ".join(f"{cs:04X}:{ip:04X}" for cs, ip in missing[:20])
+                  + (f" ... ({len(missing)})" if len(missing) > 20 else ""))
     print(f"listing: {listing}")
 
 

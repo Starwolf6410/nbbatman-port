@@ -43,6 +43,7 @@ A folder holding the set's `.zip`, or a frontend's archive with `roms/nbbatman.z
 | `tools/verify_rom.py` | checks a ROM set |
 | `tools/v33/` | the NEC V33 frontend (and the V35's): decoder and disassembler, checked against MAME's at every offset |
 | `tools/disassemble.py`, `symbols.txt` | the main program's static analysis from its vectors and its listing; what it cannot find alone |
+| `tools/traces_to_symbols.py` | the reference's traces (`m92ref --jumps`) into `symbols.txt`: the indirect jumps' and calls' targets |
 | `runtime/` | the M92 board's runtime in C: today its input ports (`m92/inputs.h`) |
 | `ports/sdl/` | the window port on SDL 3: the picture edge to edge, the touch controls, the ROM set's check |
 | `ports/ios/` | the iOS app: its CMake, Info.plist, launch screen |
@@ -77,6 +78,13 @@ the script; the service mode with `-cfg_directory reference/mame_scripts/service
 ```bash
 NBB_OUT=mame.hash NBB_FRAMES=1200 mame nbbatman -video none -sound none -nothrottle -autoboot_script reference/mame_scripts/hashes.lua
 python reference/compare_hashes.py build/ref.hash mame.hash
+```
+
+The static analysis with the reference's traces:
+
+```bash
+python tools/traces_to_symbols.py build/ref.jumps
+python tools/disassemble.py path/to/nbbatman.zip --coverage build/ref.cov
 ```
 
 ## Legal

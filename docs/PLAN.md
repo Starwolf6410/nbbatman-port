@@ -22,8 +22,13 @@ the game.
    - the ROM set by hash, its regions, the V35's decryption (`tools/nbbatman_rom.py`)
    - the V33/V35 decoder and disassembler, identical to MAME's at every offset of both programs
      (`tools/v33/compare_with_mame.py`)
-2. **Static analysis** — started: the main program's code from its reset and interrupt vectors, its listing
-   (`tools/disassemble.py`), then `symbols.txt` (the functions, the tables of handlers, the bank's pages)
+2. **Static analysis** — the main program's code from its reset and interrupt vectors and `symbols.txt`, with its
+   listing (`tools/disassemble.py`). The reference's traces give the targets of the indirect jumps and calls
+   (`tools/traces_to_symbols.py` writes them into `symbols.txt` as `targets` lines): with them the analysis finds
+   23,451 instructions in 539 functions, every one of the 20,111 the game ran in the traces (attract mode with its
+   demo play, a game into stage 1, the service mode). Three call sites in the boot program (segment 7000) were
+   never taken; nothing runs in the bank's window. To do: longer traces (later stages, the ending, the test menu's
+   pages), the sound program's analysis (the V35's, from `--sound-coverage`)
 3. **The reference** (`m92ref`) — done, and identical to MAME: MAME's V33 and V35 cores, unchanged, on a stand-in
    of MAME's framework (`reference/stub_nec/emu.h`) that carries MAME's scheduler, timers and attotime line for line,
    and the board around them (`reference/m92ref.cpp`): the memory map and the bank, the uPD71059, the latches, the
