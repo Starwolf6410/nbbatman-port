@@ -34,7 +34,9 @@ the game.
 6. **The board runtime** in C (`runtime/`): the M92 video (tilemaps, sprites, priorities), the GA20, the YM2151
    (ymfm), the interrupt controller, the inputs
 7. **The assets**: graphics and samples out of the ROM set on the device (`extract`), never in the repository
-8. **The ports** (`ports/`): SDL 3 for computers; **iOS**: the app (landscape, full screen edge to edge, the
+8. **The ports** (`ports/`) — the shell is in: the window, the picture's shape, the touch controls and the operator's
+   menu, the ROM set's check, the input ports (`runtime/src/inputs.c`), checked by `tests/test_controls.c`;
+   built and run on Linux, not yet on a Mac. SDL 3 for computers; **iOS**: the app (landscape, full screen edge to edge, the
    picture WIDE to the screen's shape between the notch's sides), touch controls (stick, ATTACK, JUMP, START,
    COIN, and SERVICE for the game's service mode), game controllers, the ROM set in the app's folder
 

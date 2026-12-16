@@ -9,15 +9,16 @@ frame by frame against MAME, on a native runtime for the Irem M92 board.
 takes its graphics and sound out of it on the device. The iOS app is the same for every player and never carries
 anything of the game.
 
-> **Status: early work.** The foundations are in; the game does not run yet. See [docs/PLAN.md](docs/PLAN.md).
+> **Status: early work.** The foundations are in, and the iOS app's shell: the screen, the touch controls, the
+> operator's menu, the ROM set's check. The game itself does not run yet. See [docs/PLAN.md](docs/PLAN.md).
 
-## The iOS app (planned)
+## The iOS app ([ports/ios](ports/ios/README.md))
 
 - Landscape, full screen edge to edge: the picture fills the screen's shape, under the notch or Dynamic Island,
   with no black bars (the game's 320x240 picture scaled to the screen's height, the sides widened).
-- Touch controls: a stick under the left thumb, ATTACK and JUMP on the right, START, and **COIN**.
-- **SERVICE**: a menu button that holds the board's test switch, which opens the game's own service mode (its
-  settings, its tests), and the service coin.
+- Touch controls: a stick under the left thumb, ATTACK, JUMP and SPECIAL (both) on the right, START, and **COIN**.
+- **MENU**: the operator's switches: SERVICE MODE (the board's service switch: the game's own service mode, its
+  settings and tests), the TEST switch, SERVICE COIN, RESET.
 - Game controllers (MFi, Xbox, PlayStation, Switch Pro); the touch controls hide while one is used.
 - Your `nbbatman.zip` goes in the app's folder in the Files app (**On My iPhone > Bat Man**); the first run takes
   the assets out of it.
@@ -42,7 +43,21 @@ A folder holding the set's `.zip`, or a frontend's archive with `roms/nbbatman.z
 | `tools/verify_rom.py` | checks a ROM set |
 | `tools/v33/` | the NEC V33 frontend (and the V35's): decoder and disassembler, checked against MAME's at every offset |
 | `tools/disassemble.py`, `symbols.txt` | the main program's static analysis from its vectors and its listing; what it cannot find alone |
+| `runtime/` | the M92 board's runtime in C: today its input ports (`m92/inputs.h`) |
+| `ports/sdl/` | the window port on SDL 3: the picture edge to edge, the touch controls, the ROM set's check |
+| `ports/ios/` | the iOS app: its CMake, Info.plist, launch screen |
+| `tests/` | the controls' checks |
 | `reference/` | MAME's NEC disassembler as an oracle (BSD-3-Clause, reference tools only, never in the game) |
+
+## Building on a computer
+
+```bash
+cmake -S . -B build/sdl -DCMAKE_BUILD_TYPE=Release && cmake --build build/sdl
+ctest --test-dir build/sdl
+build/sdl/bin/BatMan --rom path/to/nbbatman.zip
+```
+
+Keyboard: arrows, Z attack, X jump, C special, Enter start, 5 coin, 9 service coin, F2 test, Escape the menu.
 
 ## Checks
 

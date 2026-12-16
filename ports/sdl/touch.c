@@ -1,0 +1,418 @@
+/*
+ * Name:        touch.c
+ * Description: the touch screen's controls (touch.h): their layout, the fingers, and their drawing
+ *
+ * license:BSD-3-Clause
+ *
+ * The stick takes a touch anywhere in the left part of the screen, below the top row: inside its base the base is
+ * its centre, elsewhere the touch's first place is (a floating stick), so a thumb never misses it. The buttons
+ * take a finger that slides from one to another (ATTACK to JUMP), and SPECIAL is both at once, Bat Man's special
+ * attack. MENU opens the operator's menu, which pauses the game: SERVICE MODE flips the board's service switch
+ * (SW1:8) and restarts it, which opens the game's own service mode; TEST holds the test switch while touched;
+ * SERVICE COIN gives a credit without the coin counter; RESET restarts the board; RESUME closes the menu.
+ */
+#include "touch.h"
+#include "m92/inputs.h"
+
+#include <math.h>
+#include <string.h>
+
+static float minf(float a, float b) { return a < b ? a : b; }
+#define TOUCH_PI 3.14159265358979f
+
+static bool in_circle(struct touch_circle circle, float x, float y, float slack)
+{
+	float dx = x - circle.x, dy = y - circle.y, r = circle.r * slack;
+	return dx * dx + dy * dy <= r * r;
+}
+
+static bool in_rect(struct touch_rect rect, float x, float y)
+{
+	return x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h;
+}
+
+void touch_layout(struct touch_layout *layout, float width, float height, struct touch_rect safe)
+{
+	memset(layout, 0, sizeof(*layout));
+	if (safe.w <= 0 || safe.h <= 0)
+		safe = (struct touch_rect){0, 0, width, height};
+	layout->width = width;
+	layout->height = height;
+	layout->safe = safe;
+
+	/* sizes from the shorter side, as a thumb is the same on a phone and a tablet */
+	float unit = minf(safe.h, safe.w * 0.5f);
+	float margin = unit * 0.05f;
+	float stick_r = unit * 0.20f;
+	float button_r = unit * 0.105f;
+	float small_r = unit * 0.07f;
+	float bottom = safe.y + safe.h;
+	float right = safe.x + safe.w;
+
+	layout->stick = (struct touch_circle){safe.x + margin + stick_r * 1.15f, bottom - margin - stick_r * 1.15f, stick_r};
+	layout->stick_dead = stick_r * 0.25f;
+	float top_row = safe.y + margin + small_r * 2.4f;
+	layout->stick_area = (struct touch_rect){0, top_row, safe.x + safe.w * 0.42f, height - top_row};
+
+	/* ATTACK low and inside, JUMP up and out, SPECIAL between and above them: a thumb rolls from one to the next */
+	float ax = right - margin - button_r * 3.6f, ay = bottom - margin - button_r * 1.2f;
+	layout->buttons[TOUCH_ATTACK] = (struct touch_circle){ax, ay, button_r};
+	layout->buttons[TOUCH_JUMP] = (struct touch_circle){right - margin - button_r * 1.2f, ay - button_r * 1.3f, button_r};
+	layout->buttons[TOUCH_SPECIAL] = (struct touch_circle){ax - button_r * 0.2f, ay - button_r * 2.6f,
+	                                                      button_r * 0.8f};
+	layout->buttons[TOUCH_START] = (struct touch_circle){right - margin - small_r * 1.2f, safe.y + margin + small_r * 1.2f,
+	                                                    small_r};
+	layout->buttons[TOUCH_COIN] = (struct touch_circle){right - margin - small_r * 3.8f, safe.y + margin + small_r * 1.2f,
+	                                                   small_r};
+	layout->buttons[TOUCH_MENU] = (struct touch_circle){safe.x + margin + small_r * 1.2f, safe.y + margin + small_r * 1.2f,
+	                                                   small_r};
+
+	/* the menu: a panel in the middle, its items one under the other */
+	float panel_w = minf(safe.w * 0.6f, unit * 1.4f);
+	float item_h = minf(safe.h * 0.8f / (MENU_ITEMS + 1), unit * 0.16f);
+	float panel_h = item_h * (MENU_ITEMS + 1);
+	layout->menu_panel = (struct touch_rect){safe.x + (safe.w - panel_w) / 2, safe.y + (safe.h - panel_h) / 2,
+	                                        panel_w, panel_h};
+	for (int item = 0; item < MENU_ITEMS; item++)
+		layout->menu_items[item] = (struct touch_rect){layout->menu_panel.x + item_h * 0.25f,
+		                                              layout->menu_panel.y + item_h * (0.5f + item),
+		                                              panel_w - item_h * 0.5f, item_h * 0.9f};
+}
+
+void touch_init(struct touch *touch, float width, float height, struct touch_rect safe)
+{
+	memset(touch, 0, sizeof(*touch));
+	touch->visible = true;
+	touch_layout(&touch->layout, width, height, safe);
+}
+
+void touch_resize(struct touch *touch, float width, float height, struct touch_rect safe)
+{
+	touch_layout(&touch->layout, width, height, safe);
+	touch_cancel_all(touch);
+}
+
+uint8_t touch_stick_bits(float dx, float dy, float dead)
+{
+	if (dx * dx + dy * dy < dead * dead)
+		return 0;
+	/* 8 sectors of 45 degrees, right at 0, the screen's y down */
+	float angle = atan2f(-dy, dx);
+	int sector = (int)floorf((angle + TOUCH_PI / 8) / (TOUCH_PI / 4));
+	sector = ((sector % 8) + 8) % 8;
+	static const uint8_t ways[8] = {
+		M92_RIGHT, M92_RIGHT | M92_UP, M92_UP, M92_UP | M92_LEFT,
+		M92_LEFT, M92_LEFT | M92_DOWN, M92_DOWN, M92_DOWN | M92_RIGHT
+	};
+	return ways[sector];
+}
+
+static struct touch_finger *finger_of(struct touch *touch, uint64_t id)
+{
+	for (int n = 0; n < TOUCH_FINGERS; n++)
+		if (touch->fingers[n].down && touch->fingers[n].id == id)
+			return &touch->fingers[n];
+	return NULL;
+}
+
+static int button_at(const struct touch_layout *layout, float x, float y)
+{
+	/* the nearest of the game's buttons a touch is in, with a little slack around each */
+	int best = -1;
+	float best_distance = 0;
+	for (int button = 0; button < TOUCH_BUTTONS; button++) {
+		struct touch_circle circle = layout->buttons[button];
+		float slack = button <= TOUCH_SPECIAL ? 1.35f : 1.25f;
+		if (!in_circle(circle, x, y, slack))
+			continue;
+		float distance = hypotf(x - circle.x, y - circle.y) / circle.r;
+		if (best < 0 || distance < best_distance) {
+			best = button;
+			best_distance = distance;
+		}
+	}
+	return best;
+}
+
+void touch_down(struct touch *touch, uint64_t id, float x, float y)
+{
+	struct touch_finger *finger = finger_of(touch, id);
+	if (!finger) {
+		for (int n = 0; n < TOUCH_FINGERS && !finger; n++)
+			if (!touch->fingers[n].down)
+				finger = &touch->fingers[n];
+		if (!finger)
+			return;
+	}
+	memset(finger, 0, sizeof(*finger));
+	finger->down = true;
+	finger->id = id;
+	finger->x = x;
+	finger->y = y;
+	touch->visible = true;
+
+	const struct touch_layout *layout = &touch->layout;
+	if (touch->menu_open) {
+		for (int item = 0; item < MENU_ITEMS; item++) {
+			if (in_rect(layout->menu_items[item], x, y)) {
+				finger->role = ROLE_MENU_ITEM;
+				finger->which = item;
+				switch (item) {
+				case MENU_SERVICE_MODE: touch->toggle_service_mode = true; break;
+				case MENU_SERVICE_COIN: touch->service_coins++; break;
+				case MENU_RESET: touch->reset = true; touch->menu_open = false; break;
+				case MENU_RESUME: touch->menu_open = false; break;
+				default: break;
+				}
+				return;
+			}
+		}
+		if (!in_rect(layout->menu_panel, x, y))
+			touch->menu_open = false;     /* a touch outside the panel closes it */
+		finger->role = ROLE_SWALLOWED;
+		return;
+	}
+
+	int button = button_at(layout, x, y);
+	if (button >= 0) {
+		finger->role = ROLE_BUTTON;
+		finger->which = button;
+		if (button == TOUCH_COIN)
+			touch->coins++;
+		else if (button == TOUCH_MENU)
+			touch->menu_open = true;
+		return;
+	}
+	if (in_rect(layout->stick_area, x, y)) {
+		finger->role = ROLE_STICK;
+		if (in_circle(layout->stick, x, y, 1.0f)) {
+			finger->origin_x = layout->stick.x;
+			finger->origin_y = layout->stick.y;
+		} else {
+			finger->origin_x = x;
+			finger->origin_y = y;
+		}
+		return;
+	}
+	finger->role = ROLE_SWALLOWED;
+}
+
+void touch_move(struct touch *touch, uint64_t id, float x, float y)
+{
+	struct touch_finger *finger = finger_of(touch, id);
+	if (!finger)
+		return;
+	finger->x = x;
+	finger->y = y;
+	if (finger->role == ROLE_STICK) {
+		/* a floating stick follows a thumb that goes past its rim */
+		float r = touch->layout.stick.r;
+		float dx = x - finger->origin_x, dy = y - finger->origin_y;
+		float distance = hypotf(dx, dy);
+		if (distance > r) {
+			finger->origin_x = x - dx / distance * r;
+			finger->origin_y = y - dy / distance * r;
+		}
+	} else if (finger->role == ROLE_BUTTON && finger->which <= TOUCH_SPECIAL) {
+		/* a finger slides between the game's buttons, never onto START, COIN or MENU */
+		int button = button_at(&touch->layout, x, y);
+		if (button >= 0 && button <= TOUCH_SPECIAL)
+			finger->which = button;
+	}
+}
+
+void touch_up(struct touch *touch, uint64_t id)
+{
+	struct touch_finger *finger = finger_of(touch, id);
+	if (finger)
+		finger->down = false;
+}
+
+void touch_cancel_all(struct touch *touch)
+{
+	for (int n = 0; n < TOUCH_FINGERS; n++)
+		touch->fingers[n].down = false;
+}
+
+struct touch_output touch_poll(struct touch *touch)
+{
+	struct touch_output output;
+	memset(&output, 0, sizeof(output));
+	for (int n = 0; n < TOUCH_FINGERS; n++) {
+		const struct touch_finger *finger = &touch->fingers[n];
+		if (!finger->down)
+			continue;
+		if (finger->role == ROLE_MENU_ITEM && finger->which == MENU_TEST && touch->menu_open)
+			output.test = true;
+		if (touch->menu_open)
+			continue;
+		if (finger->role == ROLE_STICK)
+			output.player |= touch_stick_bits(finger->x - finger->origin_x, finger->y - finger->origin_y,
+			                                  touch->layout.stick_dead);
+		else if (finger->role == ROLE_BUTTON) {
+			switch (finger->which) {
+			case TOUCH_ATTACK: output.player |= M92_ATTACK; break;
+			case TOUCH_JUMP: output.player |= M92_JUMP; break;
+			case TOUCH_SPECIAL: output.player |= M92_ATTACK | M92_JUMP; break;
+			case TOUCH_START: output.start = true; break;
+			default: break;
+			}
+		}
+	}
+	output.coins = touch->coins;
+	output.service_coins = touch->service_coins;
+	output.toggle_service_mode = touch->toggle_service_mode;
+	output.reset = touch->reset;
+	output.menu_open = touch->menu_open;
+	touch->coins = touch->service_coins = 0;
+	touch->toggle_service_mode = touch->reset = false;
+	return output;
+}
+
+const char *touch_button_label(enum touch_button button)
+{
+	static const char *labels[TOUCH_BUTTONS] = {"ATTACK", "JUMP", "SPECIAL", "START", "COIN", "MENU"};
+	return labels[button];
+}
+
+const char *touch_menu_label(const struct touch *touch, enum touch_menu_item item)
+{
+	switch (item) {
+	case MENU_SERVICE_MODE: return touch->service_mode ? "SERVICE MODE: ON (restarts)" : "SERVICE MODE: OFF (restarts)";
+	case MENU_TEST: return "TEST SWITCH (hold)";
+	case MENU_SERVICE_COIN: return "SERVICE COIN";
+	case MENU_RESET: return "RESET GAME";
+	case MENU_RESUME: return "RESUME";
+	default: return "";
+	}
+}
+
+#ifdef TOUCH_WITH_SDL
+
+static float maxf(float a, float b) { return a > b ? a : b; }
+
+static void fill_circle(SDL_Renderer *renderer, struct touch_circle circle, SDL_FColor color)
+{
+	enum { SEGMENTS = 40 };
+	SDL_Vertex vertices[SEGMENTS + 1];
+	int indices[SEGMENTS * 3];
+	vertices[0] = (SDL_Vertex){{circle.x, circle.y}, color, {0, 0}};
+	for (int n = 0; n < SEGMENTS; n++) {
+		float angle = (float)n * 2.0f * TOUCH_PI / SEGMENTS;
+		vertices[n + 1] = (SDL_Vertex){{circle.x + cosf(angle) * circle.r, circle.y + sinf(angle) * circle.r},
+		                               color, {0, 0}};
+		indices[n * 3] = 0;
+		indices[n * 3 + 1] = n + 1;
+		indices[n * 3 + 2] = (n + 1) % SEGMENTS + 1;
+	}
+	SDL_RenderGeometry(renderer, NULL, vertices, SEGMENTS + 1, indices, SEGMENTS * 3);
+}
+
+static void ring(SDL_Renderer *renderer, struct touch_circle circle, SDL_FColor color)
+{
+	enum { SEGMENTS = 48 };
+	SDL_FPoint points[SEGMENTS + 1];
+	SDL_SetRenderDrawColorFloat(renderer, color.r, color.g, color.b, color.a);
+	for (float width = 0; width < 3; width += 1) {
+		for (int n = 0; n <= SEGMENTS; n++) {
+			float angle = (float)n * 2.0f * TOUCH_PI / SEGMENTS;
+			points[n] = (SDL_FPoint){circle.x + cosf(angle) * (circle.r - width),
+			                         circle.y + sinf(angle) * (circle.r - width)};
+		}
+		SDL_RenderLines(renderer, points, SEGMENTS + 1);
+	}
+}
+
+/* SDL's 8x8 debug font, scaled to 'size' pixels high, centred at x, y */
+static void text_centred(SDL_Renderer *renderer, const char *text, float x, float y, float size, float max_width,
+                         SDL_FColor color)
+{
+	/* the font's whole steps (8 pixels a step), as large as 'size' and no wider than 'max_width' */
+	float scale = floorf(size / 8.0f);
+	float fit = floorf(max_width / ((float)strlen(text) * 8.0f));
+	if (fit < scale)
+		scale = fit;
+	scale = maxf(1.0f, scale);
+	float sx, sy;
+	SDL_GetRenderScale(renderer, &sx, &sy);
+	SDL_SetRenderScale(renderer, scale, scale);
+	SDL_SetRenderDrawColorFloat(renderer, color.r, color.g, color.b, color.a);
+	float width = (float)strlen(text) * 8.0f;
+	SDL_RenderDebugText(renderer, x / scale - width / 2, y / scale - 4, text);
+	SDL_SetRenderScale(renderer, sx, sy);
+}
+
+static bool button_held(const struct touch *touch, int button)
+{
+	for (int n = 0; n < TOUCH_FINGERS; n++)
+		if (touch->fingers[n].down && touch->fingers[n].role == ROLE_BUTTON && touch->fingers[n].which == button)
+			return true;
+	return false;
+}
+
+void touch_draw(SDL_Renderer *renderer, const struct touch *touch)
+{
+	const struct touch_layout *layout = &touch->layout;
+	SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+	SDL_FColor faint = {1, 1, 1, 0.16f}, line = {1, 1, 1, 0.45f}, held = {1, 0.85f, 0.2f, 0.45f};
+	SDL_FColor label = {1, 1, 1, 0.8f};
+
+	if (touch->visible && !touch->menu_open) {
+		/* the stick: its base, and its knob where the thumb holds it */
+		struct touch_circle base = layout->stick;
+		struct touch_circle knob = {base.x, base.y, base.r * 0.45f};
+		for (int n = 0; n < TOUCH_FINGERS; n++) {
+			const struct touch_finger *finger = &touch->fingers[n];
+			if (finger->down && finger->role == ROLE_STICK) {
+				base.x = finger->origin_x;
+				base.y = finger->origin_y;
+				float dx = finger->x - base.x, dy = finger->y - base.y, distance = hypotf(dx, dy);
+				float reach = minf(distance, base.r);
+				knob.x = base.x + (distance > 0 ? dx / distance * reach : 0);
+				knob.y = base.y + (distance > 0 ? dy / distance * reach : 0);
+			}
+		}
+		if (knob.x == layout->stick.x && knob.y == layout->stick.y) {
+			knob.x = base.x;
+			knob.y = base.y;
+		}
+		fill_circle(renderer, base, faint);
+		ring(renderer, base, line);
+		fill_circle(renderer, knob, (SDL_FColor){1, 1, 1, 0.35f});
+
+		for (int button = 0; button < TOUCH_BUTTONS; button++) {
+			struct touch_circle circle = layout->buttons[button];
+			fill_circle(renderer, circle, button_held(touch, button) ? held : faint);
+			ring(renderer, circle, line);
+			text_centred(renderer, touch_button_label((enum touch_button)button), circle.x, circle.y,
+			             circle.r * 0.45f, circle.r * 1.7f, label);
+		}
+	}
+
+	if (touch->menu_open) {
+		SDL_SetRenderDrawColorFloat(renderer, 0, 0, 0, 0.55f);
+		SDL_RenderFillRect(renderer, NULL);
+		SDL_FRect panel = {layout->menu_panel.x, layout->menu_panel.y, layout->menu_panel.w, layout->menu_panel.h};
+		SDL_SetRenderDrawColorFloat(renderer, 0.08f, 0.08f, 0.14f, 0.92f);
+		SDL_RenderFillRect(renderer, &panel);
+		for (int item = 0; item < MENU_ITEMS; item++) {
+			struct touch_rect rect = layout->menu_items[item];
+			bool pressed = false;
+			for (int n = 0; n < TOUCH_FINGERS; n++)
+				if (touch->fingers[n].down && touch->fingers[n].role == ROLE_MENU_ITEM && touch->fingers[n].which == item)
+					pressed = true;
+			SDL_FRect box = {rect.x, rect.y, rect.w, rect.h};
+			if (pressed)
+				SDL_SetRenderDrawColorFloat(renderer, 1, 0.85f, 0.2f, 0.5f);
+			else if (item == MENU_SERVICE_MODE && touch->service_mode)
+				SDL_SetRenderDrawColorFloat(renderer, 0.8f, 0.25f, 0.2f, 0.6f);
+			else
+				SDL_SetRenderDrawColorFloat(renderer, 1, 1, 1, 0.12f);
+			SDL_RenderFillRect(renderer, &box);
+			text_centred(renderer, touch_menu_label(touch, (enum touch_menu_item)item), rect.x + rect.w / 2,
+			             rect.y + rect.h / 2, rect.h * 0.45f, rect.w * 0.92f, label);
+		}
+	}
+}
+
+#endif
