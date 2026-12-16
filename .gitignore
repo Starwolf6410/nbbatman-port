@@ -1,0 +1,14 @@
+# Bring your own ROM set: game data never goes into the repository
+rom/
+*.zip
+*.bin
+*.gba
+
+# Everything extracted or generated from the ROM: assets, program images, listings, oracle outputs
+assets/
+build/
+listing/
+
+__pycache__/
+.DS_Store
+.claude/settings.local.json
