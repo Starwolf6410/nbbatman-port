@@ -30,7 +30,9 @@
  *      --jumps FILE         the indirect jumps and calls taken: FROM -> TO a line
  *      --hashes FILE        each frame at the start of VBLANK (line 248, where MAME ends a frame): the frame, a hash
  *                           of the board's memory (work RAM, VRAM, sprites, palette), a hash of the work RAM alone
- *                           (reference/mame_scripts/hashes.lua writes MAME's), the V33's PS:PC
+ *                           (reference/mame_scripts/hashes.lua writes MAME's), the V33's PS:PC; and the game's state: the
+ *                           board's memory without the main stack's page (0xE3F00-0xE3FFF), which is what the
+ *                           decompiled C is compared on (it keeps no V33 stack)
  *      --shot N FILE        a picture of frame N (PPM), as often as wanted
  *      --dump N FILE        the work RAM (0xe0000-0xeffff, little-endian words) at frame N, as often as wanted
  *      --coin N             a coin (slot 1) at frame N, as often as wanted
@@ -39,6 +41,8 @@
  *      --service            the service mode switch on
  *      --test N             the test switch held at frame N for 6 frames
  *      --log                the cores' and the board's notes on stderr
+ *      --timing T           the V33's timing: instructions (MAME's), or blocks (m92ref_x only: the decompiled
+ *                           C's, interrupts and the board's events between its blocks; runtime/include/v33/cpu.h)
  *      --trail N            with --log: the V33's last N instructions (CS:IP SP DS0) after a core's note, when the
  *                           game's error handler starts (0000:04B2: a divide error, BRK 3) and at the end
  *
@@ -1023,6 +1027,19 @@ struct board
 	}
 
 	u64 ram_hash() const { return fnv(0xcbf29ce484222325ULL, work_ram.data(), work_ram.size() * 2); }
+	// the work RAM and the board's other memories without the main stack's page (0xe3f00-0xe3fff): what a frame
+	// leaves of the game's state, whatever instruction the V33 is at when the frame starts (the C takes
+	// interrupts where its blocks start, so its stack holds other leftovers then)
+	u64 state_hash() const
+	{
+		u64 h = 0xcbf29ce484222325ULL;
+		h = fnv(h, work_ram.data(), 0x3f00);
+		h = fnv(h, work_ram.data() + 0x2000, work_ram.size() * 2 - 0x4000);
+		h = fnv(h, vram.data(), vram.size() * 2);
+		h = fnv(h, spriteram_buffer.data(), spriteram_buffer.size() * 2);
+		h = fnv(h, palette.data(), palette.size() * 2);
+		return h;
+	}
 	u64 hash() const
 	{
 		u64 h = 0xcbf29ce484222325ULL;
@@ -1146,7 +1163,7 @@ int main(int argc, char **argv)
 	std::multimap<u64, std::string> shots, dumps;
 	std::set<u64> coins, starts, tests;
 	std::vector<std::tuple<u64, u64, u8>> holds;
-	bool service = false;
+	bool service = false, block_timing = false;
 	size_t trail = 0;
 	for (int i = 1; i < argc; i++) {
 		const std::string option = argv[i];
@@ -1175,6 +1192,20 @@ int main(int argc, char **argv)
 		else if (option == "--service") service = true;
 		else if (option == "--log") g_log = true;
 		else if (option == "--trail") trail = std::stoull(next());
+		else if (option == "--timing") {
+			const std::string timing = next();
+			if (timing != "blocks" && timing != "instructions") {
+				std::fprintf(stderr, "--timing: blocks or instructions\n");
+				return 2;
+			}
+			block_timing = timing == "blocks";
+#ifndef NBB_TRANSLATED
+			if (block_timing) {
+				std::fprintf(stderr, "--timing blocks: build/m92ref_x's (the translated program's runtime) only\n");
+				return 2;
+			}
+#endif
+		}
 		else {
 			std::fprintf(stderr, "unknown option %s (see the head of reference/m92ref.cpp)\n", option.c_str());
 			return 2;
@@ -1185,6 +1216,9 @@ int main(int argc, char **argv)
 		auto machine = std::make_unique<board>();
 		board &m = *machine;
 		m.start(regions);
+#ifdef NBB_TRANSLATED
+		m.main.c.block_timing = block_timing;
+#endif
 		if (trail)
 			m.recent.assign(trail, 0);
 
@@ -1217,8 +1251,9 @@ int main(int argc, char **argv)
 		set_inputs(0);
 		m.run([&]() {
 			if (hashes)
-				std::fprintf(hashes, "%llu %016llx %016llx %04X:%04X\n", (unsigned long long)f,
-				             (unsigned long long)m.hash(), (unsigned long long)m.ram_hash(), m.main_ps(), m.main_ip());
+				std::fprintf(hashes, "%llu %016llx %016llx %04X:%04X %016llx\n", (unsigned long long)f,
+				             (unsigned long long)m.hash(), (unsigned long long)m.ram_hash(), m.main_ps(), m.main_ip(),
+				             (unsigned long long)m.state_hash());
 			for (auto [at, end] = shots.equal_range(f); at != end; ++at)
 				m.picture(at->second);
 			for (auto [at, end] = dumps.equal_range(f); at != end; ++at)

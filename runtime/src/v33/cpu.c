@@ -187,6 +187,24 @@ static void do_prefetch(struct v33 *cpu)
 	}
 }
 
+static int run_one(struct v33 *cpu)
+{
+	if (cpu->bus.executing)
+		cpu->bus.executing(cpu->bus.host, ((uint32_t)cpu->r[V33_PS] << 4) + cpu->ip);
+	cpu->cur_cycles = 0;
+	const v33_instruction instruction = v33_program_find(cpu->r[V33_PS], cpu->ip);
+	if (instruction == NULL) {
+		cpu->bus.unknown(cpu->bus.host, cpu->r[V33_PS], cpu->ip);
+		*cpu->icount = 0;
+		return 0;
+	}
+	cpu->resuming = cpu->rep_pending;
+	cpu->rep_pending = 0;
+	instruction(cpu);
+	do_prefetch(cpu);
+	return 1;
+}
+
 void v33_execute(struct v33 *cpu)
 {
 	if (cpu->halted) {
@@ -203,19 +221,27 @@ void v33_execute(struct v33 *cpu)
 		}
 		if (cpu->no_interrupt)
 			cpu->no_interrupt--;
-		if (cpu->bus.executing)
-			cpu->bus.executing(cpu->bus.host, ((uint32_t)cpu->r[V33_PS] << 4) + cpu->ip);
-		cpu->cur_cycles = 0;
-		const v33_instruction instruction = v33_program_find(cpu->r[V33_PS], cpu->ip);
-		if (instruction == NULL) {
-			cpu->bus.unknown(cpu->bus.host, cpu->r[V33_PS], cpu->ip);
-			*cpu->icount = 0;
-			return;
+		if (!cpu->block_timing) {
+			if (!run_one(cpu))
+				return;
+			continue;
 		}
-		cpu->resuming = cpu->rep_pending;
-		cpu->rep_pending = 0;
-		instruction(cpu);
-		do_prefetch(cpu);
+		/* the decompiled C's timing: a whole block, its reads and writes at the time it starts, its cycles
+		   (MAME's, with the queue) charged where it ends, whatever the time left */
+		const int start = *cpu->icount;
+		int used = 0;
+		for (;;) {
+			const int flags = v33_program_flags(cpu->r[V33_PS], cpu->ip);
+			*cpu->icount = start;
+			if (!run_one(cpu))
+				return;
+			used += start - *cpu->icount;
+			*cpu->icount = start - used;
+			if (cpu->halted || (flags & V33_ENDS) || (v33_program_flags(cpu->r[V33_PS], cpu->ip) & V33_LEADER))
+				break;
+			if (cpu->no_interrupt)
+				cpu->no_interrupt--;
+		}
 	}
 }
 

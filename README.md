@@ -41,7 +41,7 @@ A folder holding the set's `.zip`, or a frontend's archive with `roms/nbbatman.z
 | `tools/nbbatman_rom.py` | the ROM set: its files by hash, the M92 board's regions, the V35's opcode decryption |
 | `tools/game_profile.py` | what the core needs to know of this game |
 | `tools/verify_rom.py` | checks a ROM set |
-| `tools/v33/` | the NEC V33 frontend (and the V35's): decoder and disassembler, checked against MAME's at every offset; the lift into the core's IR (`lift.py`) and its interpreter (`interpret.py`), checked against MAME's V33 core instruction by instruction (`check_lift.py`); the translation scaffold (`translate.py`: the program as C an instruction at a time, into `build/generated/`, never committed) |
+| `tools/v33/` | the NEC V33 frontend (and the V35's): decoder and disassembler, checked against MAME's at every offset; the lift into the core's IR (`lift.py`) and its interpreter (`interpret.py`), checked against MAME's V33 core instruction by instruction (`check_lift.py`); the translation scaffold (`translate.py`: the program as C an instruction at a time, into `build/generated/`, never committed); the decompiler's frontend (`function.py`: the program as functions of the core's IR blocks, the stack as the C keeps it, the block timing) and the decompiler (`decompile.py`: so far `--check`, the core's stack pass, data flow and signatures over every function) |
 | `tools/disassemble.py`, `symbols.txt` | the main program's static analysis from its vectors and its listing; what it cannot find alone |
 | `tools/traces_to_symbols.py` | the reference's traces (`m92ref --jumps`) into `symbols.txt`: the indirect jumps' and calls' targets |
 | `runtime/` | the M92 board's runtime in C: its input ports (`m92/inputs.h`), the V33 the translated program runs on (`v33/cpu.h`: MAME's execute loop, interrupts and prefetch queue) |
@@ -89,6 +89,15 @@ python tools/v33/translate.py path/to/nbbatman.zip    # build/generated/v33_prog
 reference/build.sh                                    # now builds build/m92ref_x too
 build/m92ref_x --frames 4000 --hashes build/x.hash && build/m92ref --frames 4000 --hashes build/ref.hash
 cmp build/x.hash build/ref.hash
+```
+
+The decompiled C's timing on the same board (`--timing blocks`: interrupts and the board's events between the C's
+blocks, each block's reads and writes when it starts, its cycles where it ends), against MAME's on the game's state
+(the hashes' last column: the board's memory but the main stack's page):
+
+```bash
+build/m92ref_x --timing blocks --frames 4000 --hashes build/blocks.hash
+python tools/v33/decompile.py path/to/nbbatman.zip --check    # the frontend and the core's passes, every function
 ```
 
 The static analysis with the reference's traces:

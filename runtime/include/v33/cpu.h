@@ -58,16 +58,23 @@ struct v33 {
 	uint8_t pending_irq, irq_state, nmi_state, no_interrupt, halted;
 	/* a REP instruction broken off: it goes on, from PS:IP, when the loop comes back to it */
 	uint8_t rep_pending, resuming;
+	/* the decompiled C's timing (m92ref --timing blocks): the program's blocks (v33_program_flags) run whole, their
+	   reads and writes at the time the block starts, their cycles charged where it ends; interrupts and the board's
+	   events only between blocks. A REP instruction runs whole too */
+	uint8_t block_timing;
 	struct v33_bus bus;
 };
 
 /* the program's: its instructions by PS:IP (translate.py's v33_program.c) */
 v33_instruction v33_program_find(uint16_t ps, uint16_t ip);
+/* V33_LEADER: a block starts there; V33_ENDS: the instruction ends its block */
+enum { V33_LEADER = 1, V33_ENDS = 2 };
+int v33_program_flags(uint16_t ps, uint16_t ip);
 
 void v33_reset(struct v33 *cpu);
 void v33_set_irq_line(struct v33 *cpu, int state);
 void v33_set_nmi_line(struct v33 *cpu, int state);
-/* runs while *icount > 0, as MAME's execute_run */
+/* runs while *icount > 0, as MAME's execute_run (or with block_timing, the decompiled C's way) */
 void v33_execute(struct v33 *cpu);
 
 /* ---- what the translated instructions call ---- */

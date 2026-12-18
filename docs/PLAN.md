@@ -49,8 +49,28 @@ the game.
    queue and REP instructions broken off at the end of a time slice) runs on the board in place of MAME's core
    (`build/m92ref_x`): identical to MAME (commit 75e1013) on every frame of the attract mode (4000), a game (5000)
    and the service mode (1200)
-5. **The decompiler**: the core's passes on the V33's IR (the core grew from the V60 and the Z80: segments and
-   8/16-bit register halves are new to it), the game's C in `src/`, the sound program's in `src/sound/`
+5. **The decompiler** — under way: the core's passes on the V33's IR (the core grew from the V60 and the Z80:
+   segments and 8/16-bit register halves are new to it), the game's C in `src/`, the sound program's in `src/sound/`
+   - **the timing** the C keeps: the game's main loop runs its tasks without waiting for the frame, so how much it
+     gets done before each interrupt is the game's behaviour (a frame's work finished before VBLANK or after). The
+     C cannot take an interrupt between any two instructions as MAME does: it takes them, and lets the board run,
+     where its blocks start (each block's reads and writes at the time it starts, MAME's cycles for it, with the
+     prefetch queue, charged where it ends). The reference runs the same way (`m92ref_x --timing blocks`), and the
+     C is compared with that, frame by frame. Against MAME's own timing the game's state (the board's memory but
+     the main stack's page, which the C does not keep) is the same on every frame of the service mode but 4, of the
+     attract mode (4000 frames) but 176 in 62 short runs (a frame's work done a frame later, caught up after), and
+     of the game up to frame 1304, where a VBLANK comes just as a frame's work ends and the game goes on a frame
+     apart from MAME's. Coarser timing is far from it: without the prefetch queue the state differs from frame 58,
+     with the queue emptied at each block from frame 82
+   - **the frontend** (`tools/v33/function.py`): 1343 functions (the reset, the handlers, every call's target, the
+     tasks the main loop calls, code two functions share, and each place the boot sets SP afresh), 9663 blocks;
+     the stack as the core's stack pass takes it (SS is the work RAM's segment after the boot, PS the function's
+     own; pushes and pops at SP), and what the original does with SP that C does not (`symbols.txt`: the main
+     loop's catch of a task's exit and the exit, the main loop's check of SP, a task's loop that leaves 6 bytes on
+     the stack, the error screen). Every function goes through the core's stack pass, data flow and signatures
+     (`tools/v33/decompile.py --check`); the interrupt handlers take and hand back nothing
+   - to do: the C (the core's structuring and C writer), its runtime (`v33_block`, the tasks' exit), and the C on
+     the board against `--timing blocks`, frame by frame; then names and types
 6. **The board runtime** in C (`runtime/`): the M92 video (tilemaps, sprites, priorities), the GA20, the YM2151
    (ymfm), the interrupt controller, the inputs
 7. **The assets**: graphics and samples out of the ROM set on the device (`extract`), never in the repository

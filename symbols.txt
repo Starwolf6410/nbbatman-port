@@ -6,6 +6,31 @@
 
 ; the boot program's steps (7000:0AC5 calls them by ss:[2], 2 bytes a step), before the text "MO..." at 7000:09A4
 table 7000:0998 6 boot_step
+targets 7000:0AC5 7000:0D34 7000:0DB3 7000:0E71 7000:0E8D 7000:0FB5 7000:10D0
+; the RAM test's last three patterns (BP 7-9 of 0E7D's) call their checks through 7000:0E87's table
+targets 7000:0EBF 7000:0EE0 7000:0F18 7000:0F76
+; the motor test's menu (its one item, BP 0: the cursor wraps at 2) calls through 7000:09B3's table
+targets 7000:1009 7000:1011
+
+; ---- the stack as the decompiled C has it (tools/v33/function.py) ----
+;   stack_value CS:IP VALUE      the instruction reads SP as a value: the main loop's, where SP is VALUE
+;   task_catch CS:IP CS:IP       the instruction keeps SP for the tasks' exit (task_exit), which goes on at the
+;                                second address: the C catches it there (setjmp)
+;   task_exit CS:IP              the instruction sets SP back to the main loop's and the next jumps there: a task
+;                                is over (longjmp)
+;   unbalanced CS:IP N           a branch that leaves what was pushed before it on the stack (the code it goes to
+;                                never pops it: a task_exit comes): the C drops it there
+;   runtime CS:IP NAME           a function the runtime has in its place (it reads the stack the C does not keep)
+; the main loop's check that the task it called left the stack as it found it (brk 3 otherwise)
+stack_value 0000:29A3 4000
+stack_value 0000:29AA 4000
+task_catch 0000:29AA 0000:29D8
+task_exit 0000:2839
+; a task's loop over the 4 players goes past its pops when the player's object is idle (0000:2953): the original
+; leaves 6 bytes on the stack, which the task's exit (0000:2839) sets back
+unbalanced 0000:577A 6
+; the error screen (a divide error, BRK 3): it shows the registers the interrupt pushed
+runtime 0000:04B2 error_screen
 
 ; ---- the indirect jumps' and calls' targets the reference saw (tools/traces_to_symbols.py) ----
 ;   targets SITE TARGET... : the jump or call at SITE went to each TARGET (in the traces)

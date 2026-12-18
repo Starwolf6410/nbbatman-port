@@ -21,6 +21,7 @@ from pathlib import Path
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(TOOLS), str(TOOLS / "v33"), str(TOOLS / "core")]
 import disassemble  # noqa: E402
+import function as functions  # noqa: E402
 import lift as v33  # noqa: E402
 from v60 import ir  # noqa: E402
 
@@ -198,12 +199,25 @@ def write_instruction(writer, lifted):
     lines.append("")
 
 
+def block_flags(analysis, sites):
+    """{(cs, ip): V33_LEADER | V33_ENDS}: where the decompiled C's blocks start (tools/v33/function.py: the
+    functions' entries, every target, the instruction after one that does not simply go on) and the instructions
+    that end one, for the block timing."""
+    program = functions.Program(analysis, sites)
+    flags = {}
+    for address, instruction in analysis.instructions.items():
+        value = (1 if address in program.leaders else 0) | (2 if program.ends_block(address) else 0)
+        if value:
+            flags[(instruction.cs, instruction.ip)] = value
+    return flags
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("source", nargs="?", default=str(ROOT / "rom"))
     parser.add_argument("--output", default=str(ROOT / "build" / "generated" / "v33_program.c"))
     args = parser.parse_args()
-    analysis, _ = disassemble.analyze(args.source)
+    analysis, sites = disassemble.analyze(args.source)
     writer = Writer()
     writer.lines += ["/* The main program, translated from the ROM set by tools/v33/translate.py: the game's code.",
                      "   Never to be committed or distributed. */",
@@ -214,9 +228,11 @@ def main():
         write_instruction(writer, v33.lift(instruction, prefix="t"))
         entries.append(instruction)
     entries.sort(key=lambda i: (i.cs, i.ip))
-    writer.lines.append("static const struct { uint32_t key; v33_instruction run; } instructions[] = {")
+    flags = block_flags(analysis, sites)
+    writer.lines.append("static const struct { uint32_t key; v33_instruction run; int flags; } instructions[] = {")
     for instruction in entries:
-        writer.lines.append(f"\t{{0x{instruction.cs:04X}{instruction.ip:04X}u, {function_name(instruction)}}},")
+        writer.lines.append(f"\t{{0x{instruction.cs:04X}{instruction.ip:04X}u, {function_name(instruction)}, "
+                            f"{flags.get((instruction.cs, instruction.ip), 0)}}},")
     writer.lines += ["};", "",
                      "v33_instruction v33_program_find(uint16_t ps, uint16_t ip)", "{",
                      "\tconst uint32_t key = (uint32_t)ps << 16 | ip;",
@@ -228,7 +244,18 @@ def main():
                      "\t\telse",
                      "\t\t\thigh = middle;", "\t}",
                      "\treturn low < sizeof(instructions) / sizeof(instructions[0]) && instructions[low].key == key ?"
-                     " instructions[low].run : NULL;", "}", ""]
+                     " instructions[low].run : NULL;", "}", "",
+                     "int v33_program_flags(uint16_t ps, uint16_t ip)", "{",
+                     "\tconst uint32_t key = (uint32_t)ps << 16 | ip;",
+                     "\tsize_t low = 0, high = sizeof(instructions) / sizeof(instructions[0]);",
+                     "\twhile (low < high) {",
+                     "\t\tconst size_t middle = (low + high) / 2;",
+                     "\t\tif (instructions[middle].key < key)",
+                     "\t\t\tlow = middle + 1;",
+                     "\t\telse",
+                     "\t\t\thigh = middle;", "\t}",
+                     "\treturn low < sizeof(instructions) / sizeof(instructions[0]) && instructions[low].key == key ?"
+                     " instructions[low].flags : 1;", "}", ""]
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text("\n".join(writer.lines))
