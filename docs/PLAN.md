@@ -116,6 +116,13 @@ the game.
    - to do: names and types; the coroutine on iOS (no ucontext there)
 6. **The board runtime** in C (`runtime/`): the M92 video (tilemaps, sprites, priorities), the GA20, the YM2151
    (ymfm), the interrupt controller, the inputs
+   - the video — done: `runtime/src/m92/video.c`, MAME's m92_v.cpp in C with the rules of MAME's tilemaps and
+     drawgfx it relies on (the groups' transparent pens and the two halves of each playfield, row scroll, the
+     wide playfields, the sprites' priority against the front halves, the flipped screen, the palette's
+     rainbow before the game writes it), drawn at MAME's partial updates. On the reference's board its pictures
+     are MAME's snapshots pixel for pixel: 230 frames of the attract mode and a game, 286 of stage 1 (7 apart),
+     51 of the service mode and 132 of a game on the flipped screen (`reference/compare_pictures.py`)
+   - to do: the board and its scheduling in C, the sound chips' output, the coroutine without ucontext, the app
 7. **The assets**: graphics and samples out of the ROM set on the device (`extract`), never in the repository
 8. **The ports** (`ports/`) — the shell is in: the window, the picture's shape, the touch controls and the operator's
    menu, the ROM set's check, the input ports (`runtime/src/inputs.c`), checked by `tests/test_controls.c`;

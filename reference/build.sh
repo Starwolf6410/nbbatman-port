@@ -15,6 +15,7 @@ if [ ! build/nec/ymfm_opm.o -nt reference/mame/ymfm/ymfm_opm.cpp ]; then
 	$CXX -std=c++20 -O2 -c reference/mame/ymfm/ymfm_opm.cpp -o build/nec/ymfm_opm.o
 fi
 $CC -std=c11 -O2 -c -Iruntime/include runtime/src/inputs.c -o build/nec/inputs.o
+$CC -std=c11 -O2 -Wall -Wextra -c -Iruntime/include runtime/src/m92/video.c -o build/nec/video.o
 $CXX -std=c++20 -O2 -Wall -c reference/leagueman_table.cpp -o build/nec/leagueman_table.o
 $CXX -std=c++20 -O2 -Wall -Wextra -Wno-unused-parameter -c -Ireference/stub_nec -Ireference/mame/nec \
 	-Ireference/mame/ymfm -Iruntime/include \

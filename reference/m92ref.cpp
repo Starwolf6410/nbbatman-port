@@ -40,6 +40,9 @@
  *                           writes and its RAM without its stack (0xA0F00-0xA103F: SP starts at 0x1038), which the
  *                           decompiled sound program is compared on
  *      --shot N FILE        a picture of frame N (PPM), as often as wanted
+ *      --flip               the flipped screen's DIP switch (DSW SW2:1) on
+ *      --video-shot N FILE  frame N as the C video (runtime/src/m92/video.c) draws it (PPM)
+ *      --video-shots FIRST STEP LAST DIR   the same, every STEP frames, as DIR/N.ppm
  *      --dump N FILE        the work RAM (0xe0000-0xeffff, little-endian words) at frame N, as often as wanted
  *      --sound-dump N FILE  the sound RAM (0xa0000-0xa3fff) at frame N, as often as wanted
  *    With M92REF_SOUND_TRACE=FILE in the environment, every V35 instruction (PS:IP, its cycles so far, its time)
@@ -85,12 +88,14 @@
 #include "ymfm_opm.h"
 
 extern "C" {
+#include "m92/video.h"
 #include "m92/inputs.h"
 }
 
 #include <algorithm>
 #include <fstream>
 #include <set>
+#include <stdexcept>
 #include <tuple>
 
 extern const uint8_t leagueman_table[256];
@@ -446,7 +451,7 @@ struct screen_timing
 	attoseconds_t frame_period = 0, scantime = 0, pixeltime = 0, vblank_period = 0;
 	attotime vblank_start_time, vblank_end_time;
 	emu_timer *vblank_begin_timer = nullptr, *vblank_end_timer = nullptr, *scanline0_timer = nullptr;
-	std::function<void()> vblank_started;
+	std::function<void()> vblank_started, line0;
 	static constexpr int width = LINE_PIXELS, height = LINES, bottom = VISIBLE_Y + VISIBLE_H - 1;
 
 	void start()
@@ -454,7 +459,11 @@ struct screen_timing
 		frame_period = HZ_TO_ATTOSECONDS(PIXEL_CLOCK) * LINE_PIXELS * LINES;
 		vblank_begin_timer = scheduler().timer_alloc([this](s32) { vblank_begin(); });
 		vblank_end_timer = scheduler().timer_alloc([](s32) {});
-		scanline0_timer = scheduler().timer_alloc([this](s32) { scanline0_timer->adjust(time_until_pos(0)); });
+		scanline0_timer = scheduler().timer_alloc([this](s32) {
+			if (line0)
+				line0();     // reset_partial_updates()
+			scanline0_timer->adjust(time_until_pos(0));
+		});
 		// configure()
 		scantime = frame_period / height;
 		pixeltime = frame_period / (height * width);
@@ -776,11 +785,28 @@ struct board
 	std::vector<u16> sound_ram = std::vector<u16>(0x2000);
 	std::vector<u16> spriteram = std::vector<u16>(0x800), spriteram_buffer = std::vector<u16>(0x400);
 	std::vector<u16> paletteram = std::vector<u16>(0x1000), palette = std::vector<u16>(0x2000);
+	std::vector<u8> palette_written = std::vector<u8>(0x2000);    // MAME's pens: a rainbow until written
 	u16 dmacontrol[8] = {}, videocontrol = 0, pf_control[3][4] = {}, pf_master_control[4] = {};
 	int bank = 0, raster_irq_position = 0;
 	int dma_busy = 1;
 
 	m92_ports ports{};
+
+	// the video, in C (runtime/src/m92/video.c), drawn at MAME's partial updates
+	m92_gfx gfx{};
+	m92_video video{};
+	void video_sync()
+	{
+		video.videocontrol = videocontrol;
+		std::memcpy(video.pf_control, pf_control, sizeof(pf_control));
+		std::memcpy(video.pf_master_control, pf_master_control, sizeof(pf_master_control));
+		video.flip_screen = !(ports.dsw & 0x100);
+	}
+	void video_update(int line)
+	{
+		video_sync();
+		m92_video_update(&video, line);
+	}
 
 	// what the reference writes
 	std::set<u32> main_executed, sound_executed;
@@ -864,8 +890,11 @@ struct board
 		}
 		if (address >= 0xf8800 && address < 0xf9000) {
 			const offs_t offset = (address - 0xf8800) >> 1;
-			return combine(BIT(dmacontrol[1], 1) ? palette[offset | (videocontrol << 2 & 0x1c00)]
-			                                    : paletteram[offset | (videocontrol << 9 & 0xc00)]);
+			if (BIT(dmacontrol[1], 1)) {
+				palette_written[offset | (videocontrol << 2 & 0x1c00)] = 1;
+				return combine(palette[offset | (videocontrol << 2 & 0x1c00)]);
+			}
+			return combine(paletteram[offset | (videocontrol << 9 & 0xc00)]);
 		}
 		if (address >= 0xf9000 && address < 0xf9010)
 			return dmacontrol_w((address - 0xf9000) >> 1, data, mem_mask);
@@ -886,7 +915,10 @@ struct board
 		const int src_palbank = videocontrol << 6 & 0xc00;
 		const int dest_palbank = dmacontrol[2] << 2 & 0x1c00;
 		for (int i = 0; i < 0x400; i++)
+		{
 			palette[i | dest_palbank] = paletteram[i | src_palbank];
+			palette_written[i | dest_palbank] = 1;
+		}
 		std::fill(spriteram_buffer.begin(), spriteram_buffer.end(), 0);
 		if (dmacontrol[0] & 0xff) {
 			const int amount = (0x100 - (dmacontrol[0] & 0xff)) * 4;
@@ -982,6 +1014,8 @@ struct board
 	void master_control_w(offs_t offset, u16 data, u16 mem_mask)
 	{
 		pf_master_control[offset] = u16((pf_master_control[offset] & ~mem_mask) | (data & mem_mask));
+		video_sync();
+		m92_video_master_control_written(&video, int(offset));
 		if (offset == 3) {
 			raster_irq_position = (pf_master_control[3] & 0x1ff) - 128;
 			pic.set_irq_line(2, 0);
@@ -1050,6 +1084,10 @@ struct board
 		tiles = load(regions + "/tiles.bin", 0x200000);
 		sprites = load(regions + "/sprites.bin", 0x400000);
 		samples = load(regions + "/samples.bin", 0x80000);
+		if (!m92_gfx_decode(&gfx, tiles.data(), tiles.size(), sprites.data(), sprites.size()))
+			throw std::runtime_error("out of memory for the graphics");
+		m92_video_init(&video, &gfx, vram.data(), spriteram_buffer.data(), palette.data());
+		video.palette_written = palette_written.data();
 		irem.samples = &samples;
 
 		attach(main.space(AS_PROGRAM), [this](offs_t a, u16 m) { return main_read(a, m); },
@@ -1116,7 +1154,12 @@ struct board
 		pic.start();
 		scantimer.start();
 		screen.start();
-		screen.vblank_started = [this]() { if (vblank_started) vblank_started(); };
+		screen.vblank_started = [this]() {
+			video_update(VISIBLE_Y + VISIBLE_H - 1);     // MAME's frame_update: the rest of the screen
+			if (vblank_started)
+				vblank_started();
+		};
+		screen.line0 = [this]() { m92_video_frame_start(&video); };
 		soundlatch.start();
 		soundlatch2.start();
 		ym.start();
@@ -1248,6 +1291,8 @@ struct board
 	// MAME's scanline_interrupt: the raster line's IR2 and VBLANK's IR0 for a line each
 	void scanline_interrupt(int line)
 	{
+		if (line == raster_irq_position)
+			video_update(line);     // MAME: m_screen->update_partial(scanline)
 		pic.set_irq_line(2, line == raster_irq_position ? 1 : 0);
 		pic.set_irq_line(0, line == VISIBLE_Y + VISIBLE_H ? 1 : 0);
 	}
@@ -1319,6 +1364,18 @@ struct board
 		for (int plane = 0; plane < 4; plane++)
 			pen |= ((sprites[quarter * plane + byte] >> (7 - (x & 7))) & 1) << plane;
 		return pen;
+	}
+	// the C video's picture (PPM), the palette as it stands
+	void video_picture(const std::string &path) const
+	{
+		std::vector<u32> rgb(size_t(M92_SCREEN_WIDTH) * M92_SCREEN_HEIGHT);
+		m92_video_rgb(&video, rgb.data(), M92_SCREEN_WIDTH);
+		std::ofstream file(path, std::ios::binary);
+		file << "P6\n" << M92_SCREEN_WIDTH << " " << M92_SCREEN_HEIGHT << "\n255\n";
+		for (u32 c : rgb) {
+			const u8 bytes[3] = { u8(c >> 16), u8(c >> 8), u8(c) };
+			file.write(reinterpret_cast<const char *>(bytes), 3);
+		}
 	}
 	void picture(const std::string &path) const
 	{
@@ -1410,10 +1467,10 @@ int main(int argc, char **argv)
 {
 	std::string regions = "build/regions", coverage, sound_coverage, sound_edges, jumps_path, hashes_path;
 	u64 frames = 600;
-	std::multimap<u64, std::string> shots, dumps, sound_dumps;
+	std::multimap<u64, std::string> shots, vshots, dumps, sound_dumps;
 	std::set<u64> coins, starts, tests;
 	std::vector<std::tuple<u64, u64, u8>> holds;
-	bool service = false, block_timing = false, sound_block_timing = false, no_sound = false;
+	bool flip = false, service = false, block_timing = false, sound_block_timing = false, no_sound = false;
 	size_t trail = 0;
 	for (int i = 1; i < argc; i++) {
 		const std::string option = argv[i];
@@ -1432,6 +1489,14 @@ int main(int argc, char **argv)
 		else if (option == "--jumps") jumps_path = next();
 		else if (option == "--hashes") hashes_path = next();
 		else if (option == "--shot") { const u64 n = std::stoull(next()); shots.emplace(n, next()); }
+		else if (option == "--video-shot") { const u64 n = std::stoull(next()); vshots.emplace(n, next()); }
+		else if (option == "--video-shots") {
+			// frames FIRST, FIRST + STEP, ... to LAST, as DIR/N.ppm
+			const u64 first = std::stoull(next()), step = std::stoull(next()), last = std::stoull(next());
+			const std::string dir = next();
+			for (u64 n = first; n <= last; n += step)
+				vshots.emplace(n, dir + "/" + std::to_string(n) + ".ppm");
+		}
 		else if (option == "--dump") { const u64 n = std::stoull(next()); dumps.emplace(n, next()); }
 		else if (option == "--sound-dump") { const u64 n = std::stoull(next()); sound_dumps.emplace(n, next()); }
 		else if (option == "--coin") coins.insert(std::stoull(next()));
@@ -1442,6 +1507,7 @@ int main(int argc, char **argv)
 			holds.emplace_back(n, count, u8(std::stoul(next(), nullptr, 0)));
 		}
 		else if (option == "--service") service = true;
+		else if (option == "--flip") flip = true;
 		else if (option == "--no-sound") no_sound = true;
 		else if (option == "--log") g_log = true;
 		else if (option == "--trail") trail = std::stoull(next());
@@ -1504,6 +1570,8 @@ int main(int argc, char **argv)
 		m92_controls_init(&controls);
 		m92_coins_init(&coin_state);
 		controls.service_mode = service;
+		if (flip)
+			controls.dip_switches &= u16(~0x0100);    // DSW SW2:1, the flipped screen
 		std::FILE *hashes = hashes_path.empty() ? nullptr : std::fopen(hashes_path.c_str(), "w");
 
 		// frame f's inputs; MAME's Lua sets them at the end of frame f - 1 (the start of VBLANK), as here
@@ -1534,6 +1602,8 @@ int main(int argc, char **argv)
 				             (unsigned long long)m.sound_state_hash());
 			for (auto [at, end] = shots.equal_range(f); at != end; ++at)
 				m.picture(at->second);
+			for (auto [at, end] = vshots.equal_range(f); at != end; ++at)
+				m.video_picture(at->second);
 			for (auto [at, end] = dumps.equal_range(f); at != end; ++at)
 				if (std::FILE *file = std::fopen(at->second.c_str(), "wb")) {
 					for (u16 w : m.work_ram) {

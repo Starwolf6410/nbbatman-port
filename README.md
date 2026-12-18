@@ -45,7 +45,7 @@ A folder holding the set's `.zip`, or a frontend's archive with `roms/nbbatman.z
 | `tools/disassemble.py`, `symbols.txt` | the main program's static analysis from its vectors and its listing; what it cannot find alone |
 | `tools/disassemble_sound.py`, `sound_symbols.txt` | the sound program's (the V35's) static analysis; its dispatcher's tables |
 | `tools/traces_to_symbols.py` | the reference's traces (`m92ref --jumps`) into `symbols.txt`: the indirect jumps' and calls' targets |
-| `runtime/` | the M92 board's runtime in C: its input ports (`m92/inputs.h`), the V33 the translated program runs on (`v33/cpu.h`: MAME's execute loop, interrupts and prefetch queue), the sound CPU the translated sound program runs on (`v35/cpu.h`: MAME's V35, its internal RAM and registers, its interrupt controller), the decompiled program's (`v33/program.h`: the bus, the interrupts, the blocks' time, the tasks' exit) and the decompiled sound program's (`v35/program.h`) |
+| `runtime/` | the M92 board's runtime in C: its video (`m92/video.h`: the playfields, the sprites and their priorities, partial updates, as MAME draws them), its input ports (`m92/inputs.h`), the V33 the translated program runs on (`v33/cpu.h`: MAME's execute loop, interrupts and prefetch queue), the sound CPU the translated sound program runs on (`v35/cpu.h`: MAME's V35, its internal RAM and registers, its interrupt controller), the decompiled program's (`v33/program.h`: the bus, the interrupts, the blocks' time, the tasks' exit) and the decompiled sound program's (`v35/program.h`) |
 | `ports/sdl/` | the window port on SDL 3: the picture edge to edge, the touch controls, the ROM set's check |
 | `ports/ios/` | the iOS app: its CMake, Info.plist, launch screen |
 | `tests/` | the controls' checks |
@@ -122,6 +122,17 @@ reference/build.sh                                    # now builds build/m92ref_
 build/m92ref_s --sound-timing blocks --frames 4000 --hashes build/sound_blocks.hash
 build/m92ref_sc --frames 4000 --hashes build/sc.hash
 python reference/compare_states.py --sound build/sound_blocks.hash build/sc.hash
+```
+
+The video in C (`runtime/src/m92/video.c`), drawn on the reference's board at MAME's partial updates (the raster
+line, VBLANK), against MAME's snapshots pixel by pixel (`--flip` and `-cfg_directory` with the DSW's SW2:1 off for
+the flipped screen):
+
+```bash
+NBB_SHOTS="$(seq -s, 50 41 3999)" NBB_FRAMES=4000 mame nbbatman -video none -sound none -nothrottle \
+    -autoboot_script reference/mame_scripts/hashes.lua -snapshot_directory build/snap
+build/m92ref --frames 4000 --video-shots 50 41 3999 build/pictures
+python reference/compare_pictures.py build/snap/nbbatman build/pictures 50 41
 ```
 
 The static analysis with the reference's traces:
