@@ -120,6 +120,7 @@ class Instruction:
     flow: str = "next"
     targets: tuple = ()          # (cs, ip) pairs the instruction may go to besides the next
     bytes: bytes = field(default=b"", repr=False)
+    unknown: bool = False        # an opcode byte with no known decryption, run as MAME does (0x90, nop)
 
     @property
     def next_ip(self):
@@ -151,6 +152,7 @@ class _Decoder:
         self.base = ip
         self.pc = ip            # the offset, unwrapped: MAME's pc - pc_base is the length
         self.decrypt = decrypt
+        self.unknown = False
         self.segment = None
         self.modrm = 0
         self.modrm_text = ""
@@ -183,6 +185,10 @@ class _Decoder:
         value = self.fetch()
         if self.decrypt is not None:
             value = self.decrypt[value]
+            if value is None:
+                # (a byte the table has no decryption for: MAME's table runs it as 0x90, nop)
+                self.unknown = True
+                value = 0x90
         return value
 
     def handle_modrm(self, bits):
@@ -425,7 +431,7 @@ def flow_of(instruction):
         return "return", ()
     if mnemonic == "retf":
         return "return_far", ()
-    if mnemonic in ("reti", "retrbi", "fint"):
+    if mnemonic in ("reti", "retrbi"):
         return "return_interrupt", ()
     if mnemonic in ("brk", "brk3", "brkv", "brkn", "brkxa", "brkem", "brkcs", "chkind"):
         return "interrupt", ()
@@ -454,7 +460,8 @@ def decode(read, cs, ip, decrypt=None):
         address=(cs * 16 + ip) & 0xFFFFF, cs=cs, ip=ip, length=length,
         mnemonic=(prefix + " " + decoder.mnemonic).strip() if prefix else decoder.mnemonic,
         operands=tuple(decoder.operands), text=decoder.text, steps=decoder.steps,
-        prefixes=tuple(decoder.prefixes), segment=decoder.segment, opcode=decoder.opcode, bytes=raw)
+        prefixes=tuple(decoder.prefixes), segment=decoder.segment, opcode=decoder.opcode, bytes=raw,
+        unknown=decoder.unknown)
     base = Instruction(**{**instruction.__dict__, "mnemonic": decoder.mnemonic})
     instruction.flow, instruction.targets = flow_of(base)
     return instruction

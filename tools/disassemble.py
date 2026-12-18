@@ -36,13 +36,14 @@ VECTOR_NAMES = {0: "divide_error", 1: "single_step", 2: "nmi", 3: "break_3", 4: 
                 6: "invalid_opcode", 32: "irq_vblank", 33: "irq_1", 34: "irq_raster", 35: "irq_sound_reply"}
 
 
-def read_symbols(image, sites=None):
+def read_symbols(image, sites=None, path=None):
     """symbols.txt's code entries, [(cs, ip, name)]: `code CS:IP [name]`, each handler of a table of near
     offsets, `table CS:IP COUNT [name]` (COUNT words at CS:IP, each an offset in segment CS), and each target of
     `targets SITE TARGET...` (the reference's traces); the sites' targets go into `sites` ({(cs, ip): set})."""
     entries = []
-    if SYMBOLS.exists():
-        for line in SYMBOLS.read_text().splitlines():
+    path = SYMBOLS if path is None else path
+    if path.exists():
+        for line in path.read_text().splitlines():
             line = line.split(";")[0]
             fields = line.split()
             if fields and fields[0] == "targets" and len(fields) >= 3:
@@ -68,9 +69,16 @@ def read_symbols(image, sites=None):
 
 
 class Analysis:
-    def __init__(self, image):
+    """The code found from roots. 'is_rom' says where code can be (the main program's: its ROM, and the bank's
+    window, which is reported, not followed: 'bank'); 'decrypt' maps opcode bytes (the V35's)."""
+
+    def __init__(self, image, is_rom=None, decrypt=None, bank=None, mask=0xFFFFF):
         self.image = image
-        self.read = lambda address: image[address & 0xFFFFF]
+        self.read = lambda address: image[address & mask]
+        self.decrypt = decrypt
+        self.bank = rom.BANK_WINDOW if bank is None else bank
+        if is_rom is not None:
+            self.is_rom = is_rom
         self.instructions = {}           # linear address -> Instruction
         self.labels = {}                 # linear address -> name
         self.functions = set()           # linear addresses called
@@ -91,7 +99,7 @@ class Analysis:
             address = (cs * 16 + ip) & 0xFFFFF
             if address in self.instructions:
                 continue
-            if rom.BANK_WINDOW[0] <= address < rom.BANK_WINDOW[1]:
+            if self.bank[0] <= address < self.bank[1]:
                 self.bank_entries.add((cs, ip))
                 continue
             if not self.is_rom(address):
@@ -101,10 +109,10 @@ class Analysis:
                 address = (cs * 16 + ip) & 0xFFFFF
                 if address in self.instructions:
                     break
-                if not self.is_rom(address) or rom.BANK_WINDOW[0] <= address < rom.BANK_WINDOW[1]:
+                if not self.is_rom(address) or self.bank[0] <= address < self.bank[1]:
                     work.append((cs, ip))
                     break
-                instruction = disassembler.decode(self.read, cs, ip)
+                instruction = disassembler.decode(self.read, cs, ip, self.decrypt)
                 self.instructions[address] = instruction
                 starts.add(address)
                 for target in instruction.targets:

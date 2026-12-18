@@ -1,0 +1,15 @@
+; the sound program's (the V35's) entries for tools/disassemble_sound.py: as symbols.txt's
+;   targets CS:IP CS:IP...       an indirect jump's or call's targets (the reference's traces)
+;   code CS:IP [name]              an entry
+;   table CS:IP COUNT [name]       COUNT near offsets at CS:IP, each an entry in segment CS
+; the dispatcher at 0040:0082 (`call`ed or jumped to with DW = a table, AL = its index) and its tables, each
+; as long as its callers' mask of AL allows
+code 0040:0082 dispatch
+table 0040:0A51 16 command_a51
+table 0040:0AF5 16 command_af5
+table 0040:100F 8 case_100f
+table 0040:1310 8 case_1310
+table 0040:1369 16 case_1369
+table 0040:149D 16 case_149d
+
+targets 0040:008F 0040:02C6 0040:02F0 0040:045B 0040:0AA4 0040:0B15 0040:0BB9 0040:0BE9 0040:0C37 0040:0CA4 0040:0EA3 0040:0ECB 0040:0FD1 0040:1055 0040:105A 0040:106B 0040:107B 0040:1111 0040:12CA 0040:12ED 0040:1344 0040:134F 0040:135F 0040:1389 0040:13E4 0040:13FE 0040:141E 0040:142B 0040:1433 0040:144E 0040:1463 0040:148D 0040:14F4 0040:14FE 0040:1508 0040:1512 0040:151A 0040:1528 0040:1572

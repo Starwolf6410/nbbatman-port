@@ -27,6 +27,8 @@
  *      --frames N           frames to run (600)
  *      --coverage FILE      the V33's instructions executed: CS:IP a line
  *      --sound-coverage FILE  the V35's
+ *      --sound-edges FILE   each instruction the V35 ran and the one after it, FROM -> TO a line (the static
+ *                           analysis takes the indirect jumps' targets from them: tools/disassemble_sound.py)
  *      --jumps FILE         the indirect jumps and calls taken: FROM -> TO a line
  *      --hashes FILE        each frame at the start of VBLANK (line 248, where MAME ends a frame): the frame, a hash
  *                           of the board's memory (work RAM, VRAM, sprites, palette), a hash of the work RAM alone
@@ -42,6 +44,7 @@
  *      --service            the service mode switch on
  *      --test N             the test switch held at frame N for 6 frames
  *      --log                the cores' and the board's notes on stderr
+ *      --no-sound           the V35 held in reset from the start: the board without its sound program
  *      --timing T           the V33's timing: instructions (MAME's), or blocks (m92ref_x only: the decompiled
  *                           C's, interrupts and the board's events between its blocks; runtime/include/v33/cpu.h).
  *                           build/m92ref_c always runs blocks
@@ -647,6 +650,9 @@ struct board
 	size_t recent_next = 0;
 	bool error_noted = false;
 	std::array<u32, 256> sound_recent{};
+	// (--sound-edges: each instruction the V35 ran and the next, for the static analysis's indirect jumps)
+	std::set<std::pair<u32, u32>> sound_edges;
+	u32 previous_sound = 0xffffffff;
 	size_t sound_recent_next = 0;
 	std::function<u32()> main_ps, main_ip, sound_ps, main_sp, main_ss, main_ds;
 
@@ -831,7 +837,8 @@ struct board
 	}
 	// MAME's sound_reset_w: the V35's RESET line, which MAME applies through the scheduler (asserted: the CPU
 	// stops; cleared: it resets and runs)
-	void set_sound_reset(bool held) { sound.set_input_line(INPUT_LINE_RESET, held ? ASSERT_LINE : CLEAR_LINE); }
+	void set_sound_reset(bool held) { sound.set_input_line(INPUT_LINE_RESET, held || no_sound ? ASSERT_LINE : CLEAR_LINE); }
+	bool no_sound = false;    // --no-sound: the V35 held in reset
 
 	// ---- the V35's memory ----
 
@@ -922,7 +929,11 @@ struct board
 		sound.instruction_hook = [this](offs_t pc) {
 			const u32 cs = sound_ps();
 			sound_executed.insert(cs << 16 | ((pc - (cs << 4)) & 0xffff));
-			sound_recent[sound_recent_next++ % sound_recent.size()] = cs << 16 | ((pc - (cs << 4)) & 0xffff);
+			const u32 here = cs << 16 | ((pc - (cs << 4)) & 0xffff);
+			sound_recent[sound_recent_next++ % sound_recent.size()] = here;
+			if (previous_sound != 0xffffffff)
+				sound_edges.insert({ previous_sound, here });
+			previous_sound = here;
 		};
 
 		// MAME's order: the sound manager's timer, then the devices as the machine lists them
@@ -1213,12 +1224,12 @@ std::string address_text(u32 address) { return string_format("%04X:%04X", addres
 
 int main(int argc, char **argv)
 {
-	std::string regions = "build/regions", coverage, sound_coverage, jumps_path, hashes_path;
+	std::string regions = "build/regions", coverage, sound_coverage, sound_edges, jumps_path, hashes_path;
 	u64 frames = 600;
 	std::multimap<u64, std::string> shots, dumps;
 	std::set<u64> coins, starts, tests;
 	std::vector<std::tuple<u64, u64, u8>> holds;
-	bool service = false, block_timing = false;
+	bool service = false, block_timing = false, no_sound = false;
 	size_t trail = 0;
 	for (int i = 1; i < argc; i++) {
 		const std::string option = argv[i];
@@ -1233,6 +1244,7 @@ int main(int argc, char **argv)
 		else if (option == "--frames") frames = std::stoull(next());
 		else if (option == "--coverage") coverage = next();
 		else if (option == "--sound-coverage") sound_coverage = next();
+		else if (option == "--sound-edges") sound_edges = next();
 		else if (option == "--jumps") jumps_path = next();
 		else if (option == "--hashes") hashes_path = next();
 		else if (option == "--shot") { const u64 n = std::stoull(next()); shots.emplace(n, next()); }
@@ -1245,6 +1257,7 @@ int main(int argc, char **argv)
 			holds.emplace_back(n, count, u8(std::stoul(next(), nullptr, 0)));
 		}
 		else if (option == "--service") service = true;
+		else if (option == "--no-sound") no_sound = true;
 		else if (option == "--log") g_log = true;
 		else if (option == "--trail") trail = std::stoull(next());
 		else if (option == "--timing") {
@@ -1270,7 +1283,10 @@ int main(int argc, char **argv)
 	try {
 		auto machine = std::make_unique<board>();
 		board &m = *machine;
+		m.no_sound = no_sound;
 		m.start(regions);
+		if (no_sound)
+			m.set_sound_reset(true);
 #ifdef NBB_TRANSLATED
 		m.main.c.block_timing = block_timing;
 #elif defined(NBB_DECOMPILED)
@@ -1348,6 +1364,11 @@ int main(int argc, char **argv)
 		};
 		write_set(coverage, m.main_executed);
 		write_set(sound_coverage, m.sound_executed);
+		if (!sound_edges.empty()) {
+			std::ofstream file(sound_edges);
+			for (auto &[from, to] : m.sound_edges)
+				file << address_text(from) << " -> " << address_text(to) << "\n";
+		}
 		if (!jumps_path.empty()) {
 			std::ofstream file(jumps_path);
 			for (auto &[edge, count] : m.jumps)
