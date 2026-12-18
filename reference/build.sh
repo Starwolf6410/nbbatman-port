@@ -23,7 +23,7 @@ $CXX build/nec/*.o -o build/m92ref
 $CXX -std=c++17 -O1 -Ireference/stub -Ireference/mame/nec -include optional reference/oracle_v33.cpp \
 	reference/mame/nec/necdasm.cpp reference/leagueman_table.cpp -o build/oracle_v33
 $CXX -std=c++20 -O2 -Wall -c -Ireference/stub_nec -Ireference/mame/nec reference/lift_oracle.cpp -o build/lift_oracle.o
-$CXX build/lift_oracle.o build/nec/nec.o build/nec/v25.o build/nec/v25sfr.o build/nec/necdasm.o -o build/lift_oracle
+$CXX build/lift_oracle.o build/nec/leagueman_table.o build/nec/nec.o build/nec/v25.o build/nec/v25sfr.o build/nec/necdasm.o -o build/lift_oracle
 if [ -f build/generated/v33_program.c ]; then
 	# the board with the translated program (tools/v33/translate.py) in place of MAME's V33 core
 	$CXX -std=c++20 -O2 -Wall -Wextra -Wno-unused-parameter -DNBB_TRANSLATED -c -Ireference/stub_nec \

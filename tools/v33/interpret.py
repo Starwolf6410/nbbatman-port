@@ -113,7 +113,8 @@ def helper(name, args, bits):
 class State:
     """The V33 as the lift sees it. 'read8'/'write8' are the memory's, 'in8'/'out8' the ports'."""
 
-    def __init__(self, registers, flags, ip, read8, write8, in8, out8):
+    def __init__(self, registers, flags, ip, read8, write8, in8, out8, chip=v33.V33):
+        self.chip = chip
         self.registers = list(registers)
         self.flags = dict(flags)
         self.ip = ip
@@ -251,6 +252,8 @@ class State:
                            statement.bits)
             elif isinstance(statement, ir.Effect) and statement.name == "clk":
                 self.cycles += self.evaluate(statement.args[0], temps)
+            elif isinstance(statement, ir.Effect) and statement.name == "fint":
+                self.finished_interrupt = True  # (the V35's FINT: its interrupt controller's, not the CPU's)
             elif isinstance(statement, ir.Effect) and statement.name == "port_out":
                 port, value = statement.args
                 self.port_out(self.evaluate(port, temps), self.evaluate(value, temps), value.bits)
@@ -261,8 +264,8 @@ class State:
     # ---- the machine's own steps ----
 
     def psw(self):
-        value = v33.PSW_FIXED
-        for name, number in v33.PSW_BITS.items():
+        value = self.chip.psw_fixed
+        for name, number in self.chip.psw_bits.items():
             value |= self.flags[name] << number
         return value
 
@@ -273,8 +276,10 @@ class State:
     def enter_interrupt(self, vector, return_ip):
         """MAME's nec_interrupt: the PSW pushed, T and I cleared, the vector read, PS and IP pushed."""
         self.push(self.psw())
-        self.cycles += 3                        # i_pushf's CLK
+        self.cycles += self.chip.pushf          # i_pushf's CLK
         self.flags["t"] = self.flags["i"] = 0
+        if "mf" in self.flags:
+            self.flags["mf"] = 0                # (the V35's: its mode as reset left it, the table's)
         offset = self.load(vector * 4, 16)
         segment = self.load(vector * 4 + 2, 16)
         self.push(self.registers[v33.PS])
@@ -288,21 +293,21 @@ class State:
         self.prefetch_count -= count
 
     def do_prefetch(self):
-        """MAME's do_prefetch() after an instruction (the V33's queue: 6 bytes, a cycle each): the cycles it costs
-        beyond the instruction's own, added to icount_used."""
-        cycles = self.cycles
+        """MAME's do_prefetch() after an instruction (a queue of 6 bytes, the chip's cycles each): the cycles it
+        costs beyond the instruction's own, added to icount_used."""
+        cycles, each = self.cycles, self.chip.prefetch
         while self.prefetch_count < 0:
             self.prefetch_count += 1
-            if cycles > 1:
-                cycles -= 1
+            if cycles > each:
+                cycles -= each
             else:
-                self.icount_used += 1
+                self.icount_used += each
         if self.prefetch_reset:
             self.prefetch_count = 0
             self.prefetch_reset = 0
             return
-        while cycles >= 1 and self.prefetch_count < 6:
-            cycles -= 1
+        while cycles >= each and self.prefetch_count < 6:
+            cycles -= each
             self.prefetch_count += 1
 
     def run(self, lifted):

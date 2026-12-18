@@ -26,6 +26,11 @@ its Repeat says while what it goes on, as MAME's do_rep* loops (CW counted down,
 CMPM). Each one runs whole here; MAME breaks a long one off where its time slice ends and goes on with it after
 (the translation scaffold's timing, not the lift's).
 
+The sound CPU, a V35, runs the same instructions (MAME's v25 core shares necinstr.hxx): lift() takes its Chip
+(v35_chip()), which has its cycle counts (the macros' V30 column), its PSW (IBRK, F0, F1, MF and the register bank
+besides), its prefetch (2 cycles a byte), its divide (MAME's quirk), Irem's opcode table, and FINT (0F 92), the
+effect "fint" its interrupt controller takes. tools/v33/check_lift.py --chip v35 checks it against MAME's V35.
+
 What MAME's V33 does that the program never asks for is refused (Unsupported): the BCD instructions but ADD4S
 and CVTBD/CVTDB, the bit fields, the 8080 mode, I/O string instructions, the floating point escape, CHKIND and PREPARE (ENTER).
 """
@@ -53,6 +58,44 @@ DIVIDE_VECTOR, BRKV_VECTOR = 0, 4
 # the opcodes after which MAME's queue is empty (CHANGE_PC, the conditional branches' EMPTY_PREfetch); FF's calls
 # and jumps too
 EMPTIES = set(range(0x70, 0x80)) | {0x9A, 0xC2, 0xC3, 0xCA, 0xCB, 0xCF, 0xE8, 0xE9, 0xEA}
+
+
+@dataclass(frozen=True)
+class Chip:
+    """What differs between the CPUs MAME's NEC cores run here (both through necinstr.hxx): the V33 (the main
+    CPU) and the V35 (the sound CPU, MAME's v25 core as V30_TYPE).
+
+    column        which count of MAME's CLKS/CLKM/CLKW/CLKR macros: 0 the V30's (the V35 runs those), 1 the V33's
+    flags         the PSW's bits the program can push and pop (MAME's CompressFlags and ExpandFlags)
+    psw_fixed     the PSW's other bits: the V33's fixed ones; the V35's register bank (RB, bits 12-14: 7, as its
+                  reset leaves it, which only BRKCS, RETRBI and TSKSW change, never this program)
+    prefetch      the queue's cycles a byte (MAME's prefetch_cycles; 6 bytes on both)
+    pushf         i_pushf's cycles: an interrupt's entry pushes the PSW with it
+    decrypt       the V35's opcode table (Irem's): the prefixes and the opcode are fetched through it (fetchop),
+                  the rest (ModRM, the immediates, 0F's second byte) as they are (fetch); None: no table
+    divide_quirk  MAME's m_has_div_quirk and V30_TYPE: a divide sets CY and V when it succeeds, clears them and
+                  keeps AW and DW when it overflows (the V33 keeps its flags and stores the quotient regardless)
+    """
+    name: str
+    column: int
+    flags: tuple
+    psw_bits: dict
+    psw_fixed: int
+    prefetch: int
+    pushf: int
+    decrypt: tuple = None
+    divide_quirk: bool = False
+
+
+V33 = Chip("v33", 1, FLAGS, PSW_BITS, PSW_FIXED, 1, 3)
+
+
+def v35_chip(decrypt):
+    """The V35 with its opcode table ('decrypt': 256 entries, None for the bytes it does not know, which MAME
+    runs as 0x90)."""
+    bits = dict(PSW_BITS, ibrk=1, f0=3, f1=5, mf=15)
+    return Chip("v35", 0, FLAGS + ("ibrk", "f0", "f1", "mf"), bits, 0x7000, 2, 8,
+                tuple(0x90 if b is None else b for b in decrypt), True)
 
 
 class Unsupported(Exception):
@@ -180,17 +223,17 @@ def select(condition, yes, no):
     return ir.op("select", (condition, yes, no), yes.bits)
 
 
-def psw():
+def psw(chip=V33):
     """The PSW as PUSH PSW and the interrupts push it (MAME's CompressFlags)."""
-    value = c(PSW_FIXED, 16)
-    for name, number in PSW_BITS.items():
+    value = c(chip.psw_fixed, 16)
+    for name, number in chip.psw_bits.items():
         value = bor(value, shl(ir.zext(flag(name), 16), number))
     return value
 
 
-def psw_statements(value, names=FLAGS):
-    """The flags 'names' from the PSW 'value' (MAME's ExpandFlags)."""
-    return [ir.SetFlag(name, ir.bit(value, PSW_BITS[name])) for name in names]
+def psw_statements(value, names=None, chip=V33):
+    """The flags 'names' (all the chip's) from the PSW 'value' (MAME's ExpandFlags)."""
+    return [ir.SetFlag(name, ir.bit(value, chip.psw_bits[name])) for name in (names or chip.flags)]
 
 
 # ---- the lift ----
@@ -205,8 +248,9 @@ class _Operand:
 
 
 class Lifter:
-    def __init__(self, instruction, prefix="t"):
+    def __init__(self, instruction, prefix="t", chip=V33):
         self.instruction = instruction
+        self.chip = chip
         self.statements = []
         self.prefix = prefix
         self.count = 0
@@ -214,6 +258,14 @@ class Lifter:
         self.repeat = None
         self.holds = False
         raw = instruction.bytes
+        if chip.decrypt is not None:
+            # (the prefixes and the opcode as the V35 runs them: fetchop's bytes go through its table)
+            raw = bytearray(raw)
+            for n, byte in enumerate(raw):
+                raw[n] = chip.decrypt[byte]
+                if raw[n] not in PREFIXES:
+                    break
+            raw = bytes(raw)
         position = 0
         self.override = None
         self.rep = None
@@ -523,7 +575,14 @@ class Lifter:
     def op_1f(self): self.pop_segment(DS0)
 
     def op_0f(self):
+        self.position_0f = self.position
         sub_op = self.byte()
+        if sub_op == 0x92 and self.chip.name == "v35":
+            # FINT: the V35's interrupt controller ends the interrupt it serves (the runtime's: its ISPR), and
+            # takes none before the next instruction
+            self.emit(ir.Effect("fint", ()))
+            self.holds = True
+            return
         if sub_op == 0x20:
             self.add4s()
             return
@@ -708,19 +767,23 @@ class Lifter:
         self.exit = Exit("call", ps=c(ps, 16), ip=c(ip, 16), far="ps")
 
     def op_9c(self):
-        self.push(psw())
+        self.push(psw(self.chip))
 
     def op_9d(self):
         value = self.pop("psw")
-        for statement in psw_statements(value):
+        for statement in psw_statements(value, chip=self.chip):
             self.emit(statement)
 
     def op_9e(self):
-        for statement in psw_statements(self.read8(4), ("cy", "p", "ac", "z", "s")):
+        for statement in psw_statements(self.read8(4), ("cy", "p", "ac", "z", "s"), self.chip):
             self.emit(statement)
+        # (the V35's ExpandFlags reads IBRK, F0 and F1 too, from AH & 0xD5: cleared)
+        for name in ("ibrk", "f0", "f1"):
+            if name in self.chip.psw_bits:
+                self.set_flag(name, c(0, 1))
 
     def op_9f(self):
-        self.write8(4, ir.trunc(psw(), 8))
+        self.write8(4, ir.trunc(psw(self.chip), 8))
 
     def op_a0(self): self.write8(0, self.load(self.address(DS0, c(self.word(), 16)), 8))
     def op_a1(self): self.write16(0, self.load(self.address(DS0, c(self.word(), 16)), 16))
@@ -935,7 +998,7 @@ class Lifter:
         ps = self.pop("return_ps")
         self.emit(ir.SetReg(PS, ps))
         value = self.pop("psw")
-        for statement in psw_statements(value):
+        for statement in psw_statements(value, chip=self.chip):
             self.emit(statement)
         self.exit = Exit("return", ps=ps, ip=ip, far="interrupt")
 
@@ -1077,13 +1140,21 @@ class Lifter:
             dividend = self.temp(bor(shl(ir.zext(reg(DW), 32), 16), ir.zext(reg(AW), 32)), "dividend")
         packed = self.temp(ir.op(f"helper:{name}", (dividend, divisor), 2 * bits), "quotient")
         too_big = self.temp(land(lnot(zero), ir.op(f"helper:{name}_overflow", (dividend, divisor), 1)), "overflow")
-        self.set_flag("cy", select(zero, c(0, 1), flag("cy")))
-        self.set_flag("ov", select(zero, c(0, 1), flag("ov")))
-        if bits == 8:
-            self.write16(0, select(zero, reg(AW), packed))
+        if self.chip.divide_quirk:
+            # CY and V set when it succeeds; AW (and DW) kept unless it does
+            done = self.temp(lnot(lor(zero, too_big)), "divided")
+            self.set_flag("cy", done)
+            self.set_flag("ov", done)
+            keep = lnot(done)
         else:
-            self.write16(0, select(zero, reg(AW), ir.trunc(packed, 16)))
-            self.write16(2, select(zero, reg(DW), ir.trunc(shr(packed, 16), 16)))
+            self.set_flag("cy", select(zero, c(0, 1), flag("cy")))
+            self.set_flag("ov", select(zero, c(0, 1), flag("ov")))
+            keep = zero
+        if bits == 8:
+            self.write16(0, select(keep, reg(AW), packed))
+        else:
+            self.write16(0, select(keep, reg(AW), ir.trunc(packed, 16)))
+            self.write16(2, select(keep, reg(DW), ir.trunc(shr(packed, 16), 16)))
         self.interrupt(DIVIDE_VECTOR, lor(zero, too_big))
 
     def op_f6(self): self.unary_group(8)
@@ -1153,89 +1224,111 @@ def _cycles(self, op):
 
 
 def _base_cycles(self, op):
+    """The instruction's CLK macros' count for the chip: each pair below is MAME's (V30, V33) column."""
     operand = self.operand
     memory = operand is not None and operand.register is None
     modrm = self.modrm_byte
     kind = (modrm >> 3) & 7 if modrm is not None else None
+    column = self.chip.column
+
+    def k(pair):                                # CLKS: a count, or a (V30, V33) pair
+        return pair[column] if isinstance(pair, tuple) else pair
 
     def m(register, in_memory):                 # CLKM
-        return in_memory if memory else register
+        return k(in_memory) if memory else k(register)
 
     def r(register, odd, even):                 # CLKR (m_EA's parity: the offset's)
-        return _parity(operand.offset, odd, even) if memory else register
+        return _parity(operand.offset, k(odd), k(even)) if memory else register
+
+    def w(value, odd, even):                    # CLKW
+        return _parity(value, k(odd), k(even))
 
     if op < 0x40 and (op & 7) < 6:
         form, compare = op & 7, op >> 3 == 7
-        return {0: m(2, 6 if compare else 7), 1: r(2, 8, 6) if compare else r(2, 11, 7), 2: m(2, 6),
-                3: r(2, 8, 6), 4: 2, 5: 2}[form]
+        return {0: m(2, (11, 6) if compare else (16, 7)),
+                1: r(2, (15, 8), (11, 6)) if compare else r(2, (24, 11), (16, 7)),
+                2: m(2, (11, 6)), 3: r(2, (15, 8), (11, 6)), 4: k((4, 2)), 5: k((4, 2))}[form]
     if op in (0x06, 0x0E, 0x16, 0x1E) or 0x50 <= op < 0x58:
-        return 3
+        return k((8, 3))
     if op in (0x07, 0x17, 0x1F) or 0x58 <= op < 0x60:
-        return 5
+        return k((8, 5))
     if 0x40 <= op < 0x50:
         return 2
     if op == 0x0F:
         if self.add4s_count is not None:
-            return add(ir.op("mul", (ir.zext(self.add4s_count, 16), c(18, 16)), 16), c(2, 16))
-        return 4
-    table = {0x60: 20, 0x61: 22, 0x8D: 2, 0x8F: 21, 0x90: 3, 0x98: 2, 0x99: 4, 0x9C: 3, 0x9D: 5, 0x9E: 2,
-             0x9F: 2, 0xA0: 5, 0xA2: 3, 0xA4: 6, 0xA6: 14, 0xA8: 2, 0xA9: 2, 0xAA: 3, 0xAC: 3, 0xAE: 3, 0xC2: 10,
-             0xC3: 10, 0xC9: 8, 0xCA: 16, 0xCB: 16, 0xCC: 24, 0xCD: 24, 0xCF: 24, 0xD4: 12, 0xD5: 8, 0xD6: 3,
-             0xD7: 5, 0xE4: 5, 0xE6: 3, 0xE8: 24, 0xE9: 15, 0xEA: 27, 0xEB: 12, 0xEC: 5, 0xEE: 3, 0xF5: 2,
-             0xF8: 2, 0xF9: 2, 0xFA: 2, 0xFB: 2, 0xFC: 2, 0xFD: 2}
+            return add(ir.op("mul", (ir.zext(self.add4s_count, 16), c(k((19, 18)), 16)), 16), c(k((7, 2)), 16))
+        sub_op = self.raw[self.position_0f]
+        if sub_op == 0x92:                      # the V35's FINT
+            return 2
+        return k({0x10: (3, 4), 0x11: (3, 4), 0x12: (5, 4), 0x13: (5, 4), 0x18: (4, 4), 0x19: (4, 4),
+                  0x1A: (6, 4), 0x1B: (6, 4), 0x1C: (5, 4), 0x1D: (5, 4), 0x1E: (5, 4),
+                  0x1F: (5, 4)}.get(sub_op, (4, 4)))
+    table = {0x60: (35, 20), 0x61: (43, 22), 0x8D: (4, 2), 0x8F: 21, 0x90: 3, 0x98: 2, 0x99: 4, 0x9C: (8, 3),
+             0x9D: (8, 5), 0x9E: (3, 2), 0x9F: (3, 2), 0xA0: (10, 5), 0xA2: (9, 3), 0xA4: (8, 6), 0xA6: 14,
+             0xA8: (4, 2), 0xA9: (4, 2), 0xAA: (4, 3), 0xAC: (4, 3), 0xAE: (4, 3), 0xC2: (24, 10), 0xC3: (19, 10),
+             0xC9: 8, 0xCA: (32, 16), 0xCB: (29, 16), 0xCC: (50, 24), 0xCD: (50, 24), 0xCF: (39 + 8, 19 + 5),
+             0xD4: (15, 12), 0xD5: (7, 8), 0xD6: 3, 0xD7: (9, 5), 0xE4: (9, 5), 0xE6: (8, 3), 0xE8: 24, 0xE9: 15,
+             0xEA: 27, 0xEB: 12, 0xEC: (8, 5), 0xEE: (8, 3), 0xF5: 2, 0xF8: 2, 0xF9: 2, 0xFA: 2, 0xFB: 2, 0xFC: 2,
+             0xFD: 2}
     if op in table:
-        return table[op]
-    if 0x70 <= op < 0x80:
-        return 3
+        return k(table[op])
+    if 0x70 <= op < 0x80:                       # JMP's table when taken, CLKS when not
+        taken, not_taken = k((10, 3)), k((4, 3))
+        return taken if taken == not_taken else select(self.exit.condition, c(taken, 16), c(not_taken, 16))
     if 0x91 <= op < 0x98:
         return 3
     if 0xB0 <= op < 0xC0:
-        return 2
-    if op in (0x68, 0x6A):
-        return _parity(reg(SP), 5, 5 if op == 0x68 else 3)
-    if op in (0x69, 0x6B):
-        return m(12, 16)
+        return k((4, 2))
+    if op == 0x68:
+        return w(reg(SP), (12, 5), (8, 5))
+    if op == 0x6A:
+        return w(reg(SP), (11, 5), (7, 3))
+    if op == 0x69:
+        return m((42, 12), (48, 16))
+    if op == 0x6B:
+        return m((34, 12), (40, 16))
     if op in (0x80, 0x82):
-        return m(2, 6 if kind == 7 else 7)
+        return m((4, 2), (13, 6) if kind == 7 else (18, 7))
     if op in (0x81, 0x83):
-        return r(2, 8, 6) if kind == 7 else r(2, 11, 7)
+        if not memory:
+            return k((4, 2))
+        return w(operand.offset, (17, 8), (13, 6)) if kind == 7 else w(operand.offset, (26, 11), (18, 7))
     if op == 0x84:
-        return m(2, 6)
+        return m(2, (10, 6))
     if op == 0x85:
-        return r(2, 8, 6)
+        return r(2, (14, 8), (10, 6))
     if op == 0x86:
-        return m(3, 8)
+        return m(3, (18, 8))
     if op == 0x87:
-        return r(3, 12, 8)
+        return r(3, (24, 12), (16, 8))
     if op == 0x88:
-        return m(2, 3)
+        return m(2, (9, 3))
     if op == 0x89:
-        return r(2, 5, 3)
+        return r(2, (13, 5), (9, 3))
     if op == 0x8A:
-        return m(2, 5)
+        return m(2, (11, 5))
     if op == 0x8B:
-        return r(2, 7, 5)
+        return r(2, (15, 7), (11, 5))
     if op == 0x8C:
-        return r(2, 5, 3)
+        return r(2, (14, 5), (10, 3))
     if op == 0x8E:
-        return r(2, 7, 5)
+        return r(2, (15, 7), (11, 5))
     if op == 0x9A:
-        return _parity(reg(SP), 13, 9)
+        return w(reg(SP), (29, 13), (21, 9))
     if op in (0xA1, 0xA3):
         offset = self.raw[self.position - 2] | self.raw[self.position - 1] << 8
-        return (7 if op == 0xA1 else 5) if offset & 1 else (5 if op == 0xA1 else 3)
-    if op == 0xA5:
+        return w(c(offset, 16), (14, 7), (10, 5)) if op == 0xA1 else w(c(offset, 16), (13, 5), (9, 3))
+    if op in (0xA5, 0xA7):
         odd = add(ir.zext(ir.bit(reg(IX), 0), 16), ir.zext(ir.bit(reg(IY), 0), 16))
-        return add(c(6, 16), shl(odd, 1))
-    if op == 0xA7:
-        odd = add(ir.zext(ir.bit(reg(IX), 0), 16), ir.zext(ir.bit(reg(IY), 0), 16))
-        return add(c(12, 16), shl(odd, 1))
+        base, step = k(((8, 4), (6, 2)) if op == 0xA5 else ((14, 4), (12, 2)))
+        return add(c(base, 16), shl(odd, step.bit_length() - 1))
     if op in (0xAB, 0xAF):
-        return _parity(reg(IY), 5, 3)
+        return w(reg(IY), (8, 5), (4, 3))
     if op == 0xAD:
-        return _parity(reg(IX), 5, 3)
+        return w(reg(IX), (8, 5), (4, 3))
     if op in (0xC0, 0xC1, 0xD0, 0xD1, 0xD2, 0xD3):
-        base = m(2, 7 if op in (0xD0, 0xD1) else 6)
+        base = m((7, 2) if op in (0xC0, 0xC1, 0xD2, 0xD3) else (6, 2),
+                 (16, 7) if op in (0xD0, 0xD1) else (19, 6))
         if self.shift is None:
             return base
         operation, count, count_one = self.shift
@@ -1248,27 +1341,34 @@ def _base_cycles(self, op):
             return base + extra
         return add(c(base, 16), ir.zext(count, 16))
     if op in (0xC4, 0xC5):
-        return r(None, 14, 10)
+        return r(None, (26, 14), (18, 10))
     if op == 0xC6:
         return m(4, 11)
     if op == 0xC7:
         return m(4, 15)
     if op == 0xCE:
-        return select(flag("ov"), c(26, 16), c(3, 16))
+        return select(flag("ov"), c(k((52, 26)), 16), c(3, 16))
     if op in (0xE0, 0xE1, 0xE2, 0xE3):
-        return select(self.exit.condition, c(6, 16), c(3, 16))
+        taken = k((14, 6) if op in (0xE0, 0xE1) else (13, 6))
+        return select(self.exit.condition, c(taken, 16), c(k((5, 3)), 16))
     if op in (0xE5, 0xE7):
-        port = self.raw[self.position - 1]
-        return (7 if op == 0xE5 else 5) if port & 1 else (5 if op == 0xE5 else 3)
+        port = c(self.raw[self.position - 1], 16)
+        return w(port, (13, 7), (9, 5)) if op == 0xE5 else w(port, (12, 5), (8, 3))
     if op in (0xED, 0xEF):
-        return _parity(reg(DW), 7 if op == 0xED else 5, 5 if op == 0xED else 3)
+        return w(reg(DW), (12, 7), (8, 5)) if op == 0xED else w(reg(DW), (12, 5), (8, 3))
     if op in (0xF6, 0xF7):
         word = op == 0xF7
-        return {0: m(4, 11), 2: m(2, 16), 3: m(2, 16), 4: m(12, 16) if word else m(8, 12),
-                5: m(12, 16) if word else m(8, 12), 6: m(19, 23) if word else m(11, 15),
-                7: m(24, 28) if word else m(17, 20)}[kind]
+        if kind == 4:
+            return m((30, 12), (36, 16)) if word else m((30, 8), (36, 12))
+        if kind == 5:
+            return m((47, 12), (53, 16)) if word else m((47, 8), (53, 12))
+        if kind == 6:
+            return m((25, 19), (31, 23)) if word else m((25, 11), (31, 15))
+        if kind == 7:
+            return m((43, 24), (49, 28)) if word else m((43, 17), (49, 20))
+        return {0: m(4, 11), 2: m(2, 16), 3: m(2, 16)}[kind]
     if op in (0xFE, 0xFF) and kind in (0, 1):
-        return m(2, 7)
+        return m(2, (16, 7))
     if op == 0xFF:
         return {2: m(16, 20), 3: m(16, 26), 4: 13, 5: 15, 6: 4}[kind]
     if op == 0xF4:
@@ -1280,6 +1380,6 @@ Lifter.cycles = _cycles
 Lifter._base_cycles = _base_cycles
 
 
-def lift(instruction, prefix="t"):
-    """The Lifted of a decoded instruction (tools/v33/disassembler.py)."""
-    return Lifter(instruction, prefix).lift()
+def lift(instruction, prefix="t", chip=V33):
+    """The Lifted of a decoded instruction (tools/v33/disassembler.py), for the chip (V33, or v35_chip())."""
+    return Lifter(instruction, prefix, chip).lift()
