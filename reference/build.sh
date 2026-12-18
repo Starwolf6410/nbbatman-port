@@ -37,6 +37,19 @@ if [ -f build/generated/v33_program.c ]; then
 		-o build/m92ref_x
 	echo "built build/m92ref_x"
 fi
+if [ -f build/generated/v35_program.c ]; then
+	# the board with the translated sound program (tools/v33/translate.py --chip v35) in place of MAME's V35 core
+	$CXX -std=c++20 -O2 -Wall -Wextra -Wno-unused-parameter -DNBB_SOUND_TRANSLATED -c -Ireference/stub_nec \
+		-Ireference/mame/nec -Ireference/mame/ymfm -Iruntime/include reference/m92ref.cpp -o build/m92ref_s.o
+	$CC -std=c11 -O2 -Wall -Wextra -c -Iruntime/include runtime/src/v35/cpu.c -o build/v35_cpu.o
+	$CC -std=c11 -O2 -Wall -Wextra -c -Iruntime/include runtime/src/v33/helpers.c -o build/v33_helpers.o
+	if [ ! build/v35_program.o -nt build/generated/v35_program.c ]; then
+		$CC -std=c11 -O1 -c -Iruntime/include build/generated/v35_program.c -o build/v35_program.o
+	fi
+	$CXX build/m92ref_s.o $(ls build/nec/*.o | grep -v m92ref.o) build/v35_cpu.o build/v33_helpers.o build/v35_program.o \
+		-o build/m92ref_s
+	echo "built build/m92ref_s"
+fi
 SOURCE=${DECOMPILED:-build/src}
 if [ -f "$SOURCE/game.h" ] && [ -f build/generated/v33_timing.c ]; then
 	# the board with the decompiled program (tools/v33/decompile.py: $SOURCE, and the timing of its blocks)

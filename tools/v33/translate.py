@@ -4,9 +4,10 @@ Description: the translation scaffold: the main program as C, an instruction at 
              (tools/v33/lift.py), to run on the V33 runtime (runtime/src/v33/cpu.c) in place of MAME's core, with
              MAME's timing: what the decompiled C is checked against before the decompiler changes its shape
 
-Usage: python tools/v33/translate.py [ROM set] [--output build/generated/v33_program.c]
+Usage: python tools/v33/translate.py [ROM set] [--chip v33|v35] [--output build/generated/v33_program.c]
 Writes one C function an instruction of the static analysis (tools/disassemble.py), and v33_program_find(), which
-finds them by PS:IP. What it writes is the game's code, translated from the user's own ROM: it stays in build/,
+finds them by PS:IP. With --chip v35, the sound program (tools/disassemble_sound.py) for the V35's runtime
+(runtime/src/v35/cpu.c): build/generated/v35_program.c, its names v35_. What it writes is the game's code, translated from the user's own ROM: it stays in build/,
 never in the repository.
 
 Each function does what the lift says, in its order, then what the runtime keeps of MAME's time: the bytes it took
@@ -21,12 +22,16 @@ from pathlib import Path
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(TOOLS), str(TOOLS / "v33"), str(TOOLS / "core")]
 import disassemble  # noqa: E402
+import disassemble_sound  # noqa: E402
+import nbbatman_rom  # noqa: E402
 import function as functions  # noqa: E402
 import lift as v33  # noqa: E402
 from v60 import ir  # noqa: E402
 
 ROOT = TOOLS.parent
 FLAG_INDEX = {name: f"V33_{name.upper()}" for name in v33.FLAGS}
+# the names the instructions call on their CPU's runtime (the helpers.h ones, v33_ on both, are pure)
+PREFIX = "v33"
 SHIFT_NAMES = {"rol": "V33_ROL", "ror": "V33_ROR", "rolc": "V33_ROLC", "rorc": "V33_RORC", "shl": "V33_SHL",
                "shr": "V33_SHR", "shra": "V33_SHRA"}
 
@@ -45,7 +50,7 @@ class Writer:
         if isinstance(node, ir.Reg):
             return f"(uint32_t)cpu->r[{node.index}]"
         if isinstance(node, ir.Flag):
-            return f"(uint32_t)cpu->f[{FLAG_INDEX[node.name]}]"
+            return f"(uint32_t)cpu->f[{PREFIX.upper()}_{node.name.upper()}]"
         if isinstance(node, ir.Temp):
             return node.name
         if isinstance(node, ir.Op):
@@ -93,9 +98,9 @@ class Writer:
         if name in ("udiv", "urem"):
             return f"({e[0]} {'/' if name == 'udiv' else '%'} {e[1]})"
         if name == "helper:port_in":
-            return f"(uint32_t)v33_in{bits}(cpu, (uint16_t){e[0]})"
+            return f"(uint32_t){PREFIX}_in{bits}(cpu, (uint16_t){e[0]})"
         if name == "helper:add4s":
-            return f"(uint32_t)v33_add4s(cpu, {', '.join(e)})"
+            return f"(uint32_t){PREFIX}_add4s(cpu, {', '.join(e)})"
         if name.startswith("helper:"):
             helper = name[7:]
             for operation, constant in SHIFT_NAMES.items():
@@ -110,26 +115,28 @@ class Writer:
             if isinstance(statement, ir.SetTemp):
                 value = statement.value
                 if isinstance(value, ir.Load):
-                    text = f"(uint32_t)v33_read{value.bits}(cpu, {self.expression(value.address)})"
+                    text = f"(uint32_t){PREFIX}_read{value.bits}(cpu, {self.expression(value.address)})"
                 else:
                     text = self.expression(value)
                 self.lines.append(f"{pad}const uint32_t {statement.temp.name} = {text};")
             elif isinstance(statement, ir.SetReg):
                 self.lines.append(f"{pad}cpu->r[{statement.index}] = (uint16_t){self.expression(statement.value)};")
             elif isinstance(statement, ir.SetFlag):
-                self.lines.append(f"{pad}cpu->f[{FLAG_INDEX[statement.name]}] = "
+                self.lines.append(f"{pad}cpu->f[{PREFIX.upper()}_{statement.name.upper()}] = "
                                   f"(uint8_t)({self.expression(statement.value)} & 1u);")
             elif isinstance(statement, ir.Store):
                 cast = "uint8_t" if statement.bits == 8 else "uint16_t"
-                self.lines.append(f"{pad}v33_write{statement.bits}(cpu, {self.expression(statement.address)}, "
+                self.lines.append(f"{pad}{PREFIX}_write{statement.bits}(cpu, {self.expression(statement.address)}, "
                                   f"({cast}){self.expression(statement.value)});")
             elif isinstance(statement, ir.Effect) and statement.name == "port_out":
                 port, value = statement.args
                 cast = "uint8_t" if value.bits == 8 else "uint16_t"
-                self.lines.append(f"{pad}v33_out{value.bits}(cpu, (uint16_t){self.expression(port)}, "
+                self.lines.append(f"{pad}{PREFIX}_out{value.bits}(cpu, (uint16_t){self.expression(port)}, "
                                   f"({cast}){self.expression(value)});")
             elif isinstance(statement, ir.Effect) and statement.name == "clk":
-                self.lines.append(f"{pad}v33_clk(cpu, (int){self.expression(statement.args[0])});")
+                self.lines.append(f"{pad}{PREFIX}_clk(cpu, (int){self.expression(statement.args[0])});")
+            elif isinstance(statement, ir.Effect) and statement.name == "fint":
+                self.lines.append(f"{pad}{PREFIX}_fint(cpu);")
             else:
                 raise ValueError(f"cannot write {statement!r}")
 
@@ -142,15 +149,15 @@ def write_instruction(writer, lifted):
     instruction, exit = lifted.instruction, lifted.exit
     lines = writer.lines
     lines.append(f"/* {instruction.cs:04X}:{instruction.ip:04X}  {instruction.text} */")
-    lines.append(f"static void {function_name(instruction)}(struct v33 *cpu)")
+    lines.append(f"static void {function_name(instruction)}(struct {PREFIX} *cpu)")
     lines.append("{")
     next_ip = f"0x{instruction.next_ip:04X}u"
     if lifted.repeat is not None:
         lines.append("\tif (cpu->resuming)")
-        lines.append(f"\t\tv33_clk(cpu, {lifted.repeat.resumed});")
+        lines.append(f"\t\t{PREFIX}_clk(cpu, {lifted.repeat.resumed});")
         lines.append("\telse {")
         lines.append(f"\t\tcpu->prefetch_count -= {instruction.length};")
-        lines.append(f"\t\tv33_clk(cpu, {lifted.repeat.entry});")
+        lines.append(f"\t\t{PREFIX}_clk(cpu, {lifted.repeat.entry});")
         lines.append("\t}")
         lines.append(f"\tcpu->ip = {next_ip};")
         lines.append("\tif (cpu->r[1] == 0)")
@@ -184,15 +191,15 @@ def write_instruction(writer, lifted):
                      f"{next_ip};")
     elif kind == "interrupt":
         if exit.condition is None:
-            lines.append(f"\tv33_interrupt(cpu, {exit.vector}, {next_ip});")
+            lines.append(f"\t{PREFIX}_interrupt(cpu, {exit.vector}, {next_ip});")
         else:
             lines.append(f"\tif ({writer.expression(exit.condition)})")
-            lines.append(f"\t\tv33_interrupt(cpu, {exit.vector}, {next_ip});")
+            lines.append(f"\t\t{PREFIX}_interrupt(cpu, {exit.vector}, {next_ip});")
             lines.append("\telse")
             lines.append(f"\t\tcpu->ip = {next_ip};")
     elif kind == "halt":
         lines.append(f"\tcpu->ip = {next_ip};")
-        lines.append("\tv33_halt(cpu);")
+        lines.append(f"\t{PREFIX}_halt(cpu);")
     else:
         raise ValueError(kind)
     lines.append("}")
@@ -215,26 +222,39 @@ def block_flags(analysis, sites):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("source", nargs="?", default=str(ROOT / "rom"))
-    parser.add_argument("--output", default=str(ROOT / "build" / "generated" / "v33_program.c"))
+    parser.add_argument("--chip", choices=("v33", "v35"), default="v33")
+    parser.add_argument("--output")
     args = parser.parse_args()
-    analysis, sites = disassemble.analyze(args.source)
+    global PREFIX
+    PREFIX = args.chip
+    output = Path(args.output or ROOT / "build" / "generated" / f"{PREFIX}_program.c")
+    if args.chip == "v35":
+        chip = v33.v35_chip(nbbatman_rom.LEAGUEMAN_DECRYPTION)
+        analysis, sites = disassemble_sound.analyze(args.source)
+        what = "The sound program"
+    else:
+        chip = v33.V33
+        analysis, sites = disassemble.analyze(args.source)
+        what = "The main program"
     writer = Writer()
-    writer.lines += ["/* The main program, translated from the ROM set by tools/v33/translate.py: the game's code.",
+    writer.lines += [f"/* {what}, translated from the ROM set by tools/v33/translate.py: the game's code.",
                      "   Never to be committed or distributed. */",
-                     '#include "v33/cpu.h"', "#include <stddef.h>", ""]
+                     f'#include "{PREFIX}/cpu.h"', "#include <stddef.h>", ""]
     entries = []
     for address in sorted(analysis.instructions):
         instruction = analysis.instructions[address]
-        write_instruction(writer, v33.lift(instruction, prefix="t"))
+        write_instruction(writer, v33.lift(instruction, prefix="t", chip=chip))
         entries.append(instruction)
     entries.sort(key=lambda i: (i.cs, i.ip))
-    flags = block_flags(analysis, sites)
-    writer.lines.append("static const struct { uint32_t key; v33_instruction run; int flags; } instructions[] = {")
+    # (the block timing's flags: the main program's; the sound program's come with its decompiled C)
+    flags = block_flags(analysis, sites) if args.chip == "v33" else {}
+    writer.lines.append(f"static const struct {{ uint32_t key; {PREFIX}_instruction run; int flags; }} "
+                        "instructions[] = {")
     for instruction in entries:
         writer.lines.append(f"\t{{0x{instruction.cs:04X}{instruction.ip:04X}u, {function_name(instruction)}, "
                             f"{flags.get((instruction.cs, instruction.ip), 0)}}},")
     writer.lines += ["};", "",
-                     "v33_instruction v33_program_find(uint16_t ps, uint16_t ip)", "{",
+                     f"{PREFIX}_instruction {PREFIX}_program_find(uint16_t ps, uint16_t ip)", "{",
                      "\tconst uint32_t key = (uint32_t)ps << 16 | ip;",
                      "\tsize_t low = 0, high = sizeof(instructions) / sizeof(instructions[0]);",
                      "\twhile (low < high) {",
@@ -245,7 +265,7 @@ def main():
                      "\t\t\thigh = middle;", "\t}",
                      "\treturn low < sizeof(instructions) / sizeof(instructions[0]) && instructions[low].key == key ?"
                      " instructions[low].run : NULL;", "}", "",
-                     "int v33_program_flags(uint16_t ps, uint16_t ip)", "{",
+                     f"int {PREFIX}_program_flags(uint16_t ps, uint16_t ip)", "{",
                      "\tconst uint32_t key = (uint32_t)ps << 16 | ip;",
                      "\tsize_t low = 0, high = sizeof(instructions) / sizeof(instructions[0]);",
                      "\twhile (low < high) {",
@@ -256,7 +276,6 @@ def main():
                      "\t\t\thigh = middle;", "\t}",
                      "\treturn low < sizeof(instructions) / sizeof(instructions[0]) && instructions[low].key == key ?"
                      " instructions[low].flags : 1;", "}", ""]
-    output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text("\n".join(writer.lines))
     print(f"{len(entries)} instructions written to {output}")

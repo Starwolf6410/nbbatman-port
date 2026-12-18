@@ -28,7 +28,9 @@ the game.
    23,451 instructions in 539 functions, every one of the 20,111 the game ran in the traces (attract mode with its
    demo play, a game into stage 1, the service mode). Three call sites in the boot program (segment 7000) were
    never taken; nothing runs in the bank's window. To do: longer traces (later stages, the ending, the test menu's
-   pages), the sound program's analysis (the V35's, from `--sound-coverage`)
+   pages). The sound program's (`tools/disassemble_sound.py`, `sound_symbols.txt`): 1854 instructions from the
+   V35's reset and vectors, its dispatcher's six tables and the targets the reference saw (`m92ref --sound-edges`),
+   every one of the 1575 it ran in the traces; two bytes the decryption leaves unknown run as NOP, as in MAME
 3. **The reference** (`m92ref`) — done, and identical to MAME: MAME's V33 and V35 cores, unchanged, on a stand-in
    of MAME's framework (`reference/stub_nec/emu.h`) that carries MAME's scheduler, timers and attotime line for line,
    and the board around them (`reference/m92ref.cpp`): the memory map and the bank, the uPD71059, the latches, the
@@ -51,7 +53,7 @@ the game.
    and the service mode (1200)
 5. **The decompiler** — the main program is C: the core's passes on the V33's IR (the core grew from the V60 and
    the Z80: segments and 8/16-bit register halves are new to it), its structuring and C writer
-   (`tools/v33/decompile.py`, `tools/v33/v33_emit.py`); the sound program's to come in `src/sound/`
+   (`tools/v33/decompile.py`, `tools/v33/v33_emit.py`); the sound program's to come
    - **the timing** the C keeps: the game's main loop runs its tasks without waiting for the frame, so how much it
      gets done before each interrupt is the game's behaviour (a frame's work finished before VBLANK or after). The
      C cannot take an interrupt between any two instructions as MAME does: it takes them, and lets the board run,
@@ -86,7 +88,17 @@ the game.
      on every frame of the attract mode (4000), a game (5000) and the service mode (1200). The check found what the
      timing needed: words at odd addresses (an object at E31C5), BRK's entry, the task exit's jump as a block of
      its own, REP instructions broken off
-   - to do: names and types; the coroutine on iOS (no ucontext there); the sound program
+   - **the sound program** (the V35's): the lift takes the V35 too (`lift.py`'s `Chip`: MAME's V30 cycle counts,
+     the opcodes' decryption, the PSW's IBRK/F0/F1/MF, FINT, the divide's flags), checked against MAME's V35 core
+     (`check_lift.py --chip v35`: every instruction of the program from 40 random states, and every opcode); the
+     translation (`translate.py --chip v35`, on `runtime/src/v35/cpu.c`: MAME's V35 with its internal RAM and
+     register banks, the special function registers the program sets, the interrupt controller's priorities)
+     runs on the board in place of MAME's V35 (`build/m92ref_s`): identical to the reference on every frame of the
+     attract mode (4000), a game (5000) and the service mode (1200), the sound CPU's state included (the hashes'
+     sixth column: the sound RAM and every write to the sound chips). The check found where MAME charges cycles
+     against the other devices: a segment prefix's before the instruction, and before the write-back for the
+     ALU and shift instructions on memory (80-83, C0/C1, D0-D3, the bit instructions)
+   - to do: names and types; the coroutine on iOS (no ucontext there); the sound program decompiled
 6. **The board runtime** in C (`runtime/`): the M92 video (tilemaps, sprites, priorities), the GA20, the YM2151
    (ymfm), the interrupt controller, the inputs
 7. **The assets**: graphics and samples out of the ROM set on the device (`extract`), never in the repository

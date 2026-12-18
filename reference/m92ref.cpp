@@ -35,9 +35,13 @@
  *                           (reference/mame_scripts/hashes.lua writes MAME's), the V33's PS:PC; and the game's state: the
  *                           board's memory without the stacks' pages (the main loop's, 0xE3F00-0xE3FFF, and the
  *                           service mode's, which starts at SP 0: 0xEFF00-0xEFFFF), which is what the decompiled C
- *                           is compared on (it keeps no V33 stack)
+ *                           is compared on (it keeps no V33 stack); then the sound side: the V35's writes to its
+ *                           chips (the GA20, the YM2151, the latches) so far, in order, and its RAM
  *      --shot N FILE        a picture of frame N (PPM), as often as wanted
  *      --dump N FILE        the work RAM (0xe0000-0xeffff, little-endian words) at frame N, as often as wanted
+ *      --sound-dump N FILE  the sound RAM (0xa0000-0xa3fff) at frame N, as often as wanted
+ *    With M92REF_SOUND_TRACE=FILE in the environment, every V35 instruction (PS:IP, its cycles so far, its time)
+ *    and every change of its INTP lines go to FILE: where the translated sound program and MAME's part, if they do.
  *      --coin N             a coin (slot 1) at frame N, as often as wanted
  *      --start N            player 1's start held at frame N for 6 frames, as often as wanted
  *      --hold N COUNT BITS  player 1 holds BITS (as runtime/include/m92/inputs.h) from frame N for COUNT frames
@@ -57,10 +61,20 @@
  *    Built with NBB_DECOMPILED (build/m92ref_c, once tools/v33/decompile.py has written the C and
  *    build/generated/v33_timing.c), the V33 is the decompiled C on its runtime (runtime/src/v33/program.c), which
  *    m92ref_x --timing blocks checks frame by frame (the 5th column of --hashes).
+ *    Built with NBB_SOUND_TRANSLATED (build/m92ref_s, once tools/v33/translate.py --chip v35 has written
+ *    build/generated/v35_program.c), the V35 is the translated sound program on the V35 runtime
+ *    (runtime/src/v35/cpu.c) in place of MAME's core, the V33 MAME's: the same hashes, frame by frame.
  */
 #include "emu.h"
 #include "nec.h"
+#ifdef NBB_SOUND_TRANSLATED
+// (the V35 device's clock divider and time base timer, which the runtime's PRC sets as MAME's prc_w does)
+#define private public
 #include "v25.h"
+#undef private
+#else
+#include "v25.h"
+#endif
 #include "ymfm_opm.h"
 
 extern "C" {
@@ -615,13 +629,75 @@ using main_cpu = decompiled_v33;
 using main_cpu = v33_device;
 #endif
 
+#ifdef NBB_SOUND_TRANSLATED
+#include "v35/cpu.h"
+
+// MAME's V35 device (its address spaces, its place in the scheduler, its input lines, its clock and time base
+// timer) running the translated sound program: the execute loop, the interrupt controller, the special function
+// registers and the state are the runtime's. (The time base's interrupt stays MAME's device's: it is masked, the
+// program never unmasks it, and it only wakes a HALT, which the program has none of.)
+class translated_v35 : public v35_device
+{
+public:
+	using v35_device::v35_device;
+	struct v35 c {};
+
+	void attach_runtime()
+	{
+		c.icount = m_icountptr;
+		c.bus.host = this;
+		c.bus.read8 = [](void *host, uint32_t a) { return static_cast<translated_v35 *>(host)->space(AS_PROGRAM).read_byte(a); };
+		c.bus.read16 = [](void *host, uint32_t a) { return static_cast<translated_v35 *>(host)->space(AS_PROGRAM).read_word(a); };
+		c.bus.write8 = [](void *host, uint32_t a, uint8_t v) { static_cast<translated_v35 *>(host)->space(AS_PROGRAM).write_byte(a, v); };
+		c.bus.write16 = [](void *host, uint32_t a, uint16_t v) { static_cast<translated_v35 *>(host)->space(AS_PROGRAM).write_word(a, v); };
+		c.bus.in8 = [](void *host, uint16_t p) { return static_cast<translated_v35 *>(host)->space(AS_IO).read_byte(p); };
+		c.bus.out8 = [](void *host, uint16_t p, uint8_t v) { static_cast<translated_v35 *>(host)->space(AS_IO).write_byte(p, v); };
+		c.bus.acknowledge = [](void *host) { return static_cast<translated_v35 *>(host)->standard_irq_callback(0, 0); };
+		c.bus.clock_changed = [](void *host, int pck, int tb) {
+			// prc_w's effects on the device: its cycles a clock, and the time base timer started again
+			auto &d = *static_cast<translated_v35 *>(host);
+			d.m_PCK = u8(pck);
+			d.m_TB = u8(tb);
+			const attotime time = d.clocks_to_attotime(unsigned(pck) << tb);
+			d.m_timers[3]->adjust(time, 1 << 16, time);    // (INTTB, v25priv.ipp)
+			d.notify_clock_changed();
+		};
+		c.bus.executing = [](void *host, uint32_t pc) { static_cast<translated_v35 *>(host)->debugger_instruction_hook(pc); };
+		c.bus.unknown = [](void *, uint16_t ps, uint16_t ip) {
+			std::fprintf(stderr, "m92ref_s: no translated instruction at %04X:%04X (tools/disassemble_sound.py, sound_symbols.txt)\n", ps, ip);
+			std::exit(3);
+		};
+		c.bus.failed = [](void *, const char *what, uint32_t address) {
+			std::fprintf(stderr, "m92ref_s: %s (%05X)\n", what, address);
+			std::exit(3);
+		};
+	}
+
+protected:
+	void device_reset() override { v35_device::device_reset(); v35_reset(&c); }
+	void execute_run() override { v35_execute(&c); }
+	void execute_set_input(int line, int state) override
+	{
+		if (line == 0)
+			v35_set_irq_line(&c, state != CLEAR_LINE);
+		else if (line == INPUT_LINE_NMI)
+			v35_set_nmi_line(&c, state != CLEAR_LINE);
+		else if (line >= NEC_INPUT_LINE_INTP0 && line <= NEC_INPUT_LINE_INTP2)
+			v35_set_intp_line(&c, line - NEC_INPUT_LINE_INTP0, state != CLEAR_LINE);
+	}
+};
+using sound_cpu = translated_v35;
+#else
+using sound_cpu = v35_device;
+#endif
+
 // ---- the board ----
 
 struct board
 {
 	machine_config config;
 	main_cpu main{ config, "maincpu", nullptr, u32(MAIN_CLOCK) };
-	v35_device sound{ config, "soundcpu", nullptr, u32(SOUND_CLOCK) };
+	sound_cpu sound{ config, "soundcpu", nullptr, u32(SOUND_CLOCK) };
 	pic8259 pic;
 	latch8 soundlatch, soundlatch2;
 	ym2151 ym;
@@ -653,6 +729,7 @@ struct board
 	// (--sound-edges: each instruction the V35 ran and the next, for the static analysis's indirect jumps)
 	std::set<std::pair<u32, u32>> sound_edges;
 	u32 previous_sound = 0xffffffff;
+	std::FILE *sound_trace = std::getenv("M92REF_SOUND_TRACE") ? std::fopen(std::getenv("M92REF_SOUND_TRACE"), "w") : nullptr;
 	size_t sound_recent_next = 0;
 	std::function<u32()> main_ps, main_ip, sound_ps, main_sp, main_ss, main_ds;
 
@@ -660,9 +737,19 @@ struct board
 	{
 		pic.out_int = [this](int state) { main.set_input_line(0, state); };
 		soundlatch.separate_acknowledge = true;
-		soundlatch.pending_changed = [this](int state) { sound.set_input_line(NEC_INPUT_LINE_INTP1, state); };
+		soundlatch.pending_changed = [this](int state) {
+			if (sound_trace)
+				std::fprintf(sound_trace, "INTP1 %d at %llu time %.12f\n", state, (unsigned long long)sound.total_cycles(),
+				             scheduler().time().as_double());
+			sound.set_input_line(NEC_INPUT_LINE_INTP1, state);
+		};
 		soundlatch2.pending_changed = [this](int state) { pic.set_irq_line(3, state); };
-		ym.irq = [this](int state) { sound.set_input_line(NEC_INPUT_LINE_INTP0, state); };
+		ym.irq = [this](int state) {
+			if (sound_trace)
+				std::fprintf(sound_trace, "INTP0 %d at %llu time %.12f\n", state, (unsigned long long)sound.total_cycles(),
+				             scheduler().time().as_double());
+			sound.set_input_line(NEC_INPUT_LINE_INTP0, state);
+		};
 		scantimer.screen = &screen;
 		scantimer.callback = [this](int line) { scanline_interrupt(line); };
 	}
@@ -873,6 +960,8 @@ struct board
 		if (!(mem_mask & 0x00ff))
 			return;     // the chips sit on the low byte
 		const u8 value = u8(data);
+		const u8 written[4] = { u8(address >> 8), u8(address), value, 0 };
+		chip_writes = fnv(chip_writes, written, sizeof(written));
 		if (address >= 0xa8000 && address < 0xa8040)
 			irem.write((address - 0xa8000) >> 1, value);
 		else if (address == 0xa8040 || address == 0xa8042)
@@ -934,6 +1023,9 @@ struct board
 			if (previous_sound != 0xffffffff)
 				sound_edges.insert({ previous_sound, here });
 			previous_sound = here;
+			if (sound_trace)
+				std::fprintf(sound_trace, "%04X:%04X %llu %.12f\n", cs, (pc - (cs << 4)) & 0xffff,
+				             (unsigned long long)sound.total_cycles(), sound.local_time().as_double());
 		};
 
 		// MAME's order: the sound manager's timer, then the devices as the machine lists them
@@ -946,6 +1038,9 @@ struct board
 		main.attach_runtime(reinterpret_cast<u8 *>(work_ram.data()), rom.data(), rom.size());
 #endif
 		sound.start();
+#ifdef NBB_SOUND_TRANSLATED
+		sound.attach_runtime();
+#endif
 		pic.start();
 		scantimer.start();
 		screen.start();
@@ -975,7 +1070,11 @@ struct board
 		main_ss = main.state_reader(NEC_SS);
 		main_ds = main.state_reader(NEC_DS0);
 #endif
+#ifdef NBB_SOUND_TRANSLATED
+		sound_ps = [this]() { return u32(sound.c.r[V35_PS]); };
+#else
 		sound_ps = sound.state_reader(V25_PS);
+#endif
 		dma_busy = 1;     // MAME's machine_reset
 		main.reset();
 		sound.reset();
@@ -1093,6 +1192,10 @@ struct board
 	}
 
 	u64 ram_hash() const { return fnv(0xcbf29ce484222325ULL, work_ram.data(), work_ram.size() * 2); }
+	// the sound side: every write the V35 made to its chips (the GA20, the YM2151, the latches), in order, and
+	// its RAM now
+	u64 chip_writes = 0xcbf29ce484222325ULL;
+	u64 sound_hash() const { return fnv(chip_writes, sound_ram.data(), sound_ram.size() * 2); }
 	// the work RAM and the board's other memories without the main stack's page (0xe3f00-0xe3fff): what a frame
 	// leaves of the game's state, whatever instruction the V33 is at when the frame starts (the C takes
 	// interrupts where its blocks start, so its stack holds other leftovers then)
@@ -1226,7 +1329,7 @@ int main(int argc, char **argv)
 {
 	std::string regions = "build/regions", coverage, sound_coverage, sound_edges, jumps_path, hashes_path;
 	u64 frames = 600;
-	std::multimap<u64, std::string> shots, dumps;
+	std::multimap<u64, std::string> shots, dumps, sound_dumps;
 	std::set<u64> coins, starts, tests;
 	std::vector<std::tuple<u64, u64, u8>> holds;
 	bool service = false, block_timing = false, no_sound = false;
@@ -1249,6 +1352,7 @@ int main(int argc, char **argv)
 		else if (option == "--hashes") hashes_path = next();
 		else if (option == "--shot") { const u64 n = std::stoull(next()); shots.emplace(n, next()); }
 		else if (option == "--dump") { const u64 n = std::stoull(next()); dumps.emplace(n, next()); }
+		else if (option == "--sound-dump") { const u64 n = std::stoull(next()); sound_dumps.emplace(n, next()); }
 		else if (option == "--coin") coins.insert(std::stoull(next()));
 		else if (option == "--start") starts.insert(std::stoull(next()));
 		else if (option == "--test") tests.insert(std::stoull(next()));
@@ -1324,14 +1428,22 @@ int main(int argc, char **argv)
 		set_inputs(0);
 		m.run([&]() {
 			if (hashes)
-				std::fprintf(hashes, "%llu %016llx %016llx %04X:%04X %016llx\n", (unsigned long long)f,
+				std::fprintf(hashes, "%llu %016llx %016llx %04X:%04X %016llx %016llx\n", (unsigned long long)f,
 				             (unsigned long long)m.hash(), (unsigned long long)m.ram_hash(), m.main_ps(), m.main_ip(),
-				             (unsigned long long)m.state_hash());
+				             (unsigned long long)m.state_hash(), (unsigned long long)m.sound_hash());
 			for (auto [at, end] = shots.equal_range(f); at != end; ++at)
 				m.picture(at->second);
 			for (auto [at, end] = dumps.equal_range(f); at != end; ++at)
 				if (std::FILE *file = std::fopen(at->second.c_str(), "wb")) {
 					for (u16 w : m.work_ram) {
+						const u8 bytes[2] = { u8(w), u8(w >> 8) };
+						std::fwrite(bytes, 1, 2, file);
+					}
+					std::fclose(file);
+				}
+			for (auto [at, end] = sound_dumps.equal_range(f); at != end; ++at)
+				if (std::FILE *file = std::fopen(at->second.c_str(), "wb")) {
+					for (u16 w : m.sound_ram) {
 						const u8 bytes[2] = { u8(w), u8(w >> 8) };
 						std::fwrite(bytes, 1, 2, file);
 					}

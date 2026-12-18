@@ -480,6 +480,10 @@ class Lifter:
     # ---- instructions ----
 
     def lift(self):
+        # (a segment prefix's CLK(2) is charged before the instruction runs, as MAME's i_ds1 and the others do: what
+        # the instruction writes, it writes at that time; a REP instruction's are in its entry)
+        if self.rep is None and self.segment_prefixes:
+            self.emit(ir.Effect("clk", (c(2 * self.segment_prefixes, 16),)))
         op = self.byte()
         self.first = op
         handler = getattr(self, f"op_{op:02x}", None)
@@ -514,9 +518,26 @@ class Lifter:
         self.op = op
         cycles = self.cycles(op)
         if cycles is not None:
-            self.emit(ir.Effect("clk", (cycles if not isinstance(cycles, int) else c(cycles, 16),)))
+            effect = ir.Effect("clk", (cycles if not isinstance(cycles, int) else c(cycles, 16),))
+            stores = [n for n, statement in enumerate(self.statements) if isinstance(statement, ir.Store)]
+            if stores and self.clk_before_writeback(op):
+                # (MAME's handler charges its CLK before it writes the result back: the write's time is after it)
+                self.statements.insert(stores[-1], effect)
+            else:
+                self.emit(effect)
         empties = op in EMPTIES or (op == 0xFF and (self.modrm_byte >> 3) & 7 in (2, 3, 4, 5))
         return Lifted(self.instruction, self.statements, self.exit, self.repeat, self.holds, empties)
+
+    def clk_before_writeback(self, op):
+        """The handlers that charge their cycles before they write the operand back: the immediate groups (80-83),
+        the shifts and rotates (C0, C1, D0-D3: shift_rotate's own CLKs too) and the bit operations that write
+        (0F 12-17, 1A-1F). The others write first."""
+        if op in (0x80, 0x81, 0x82, 0x83, 0xC0, 0xC1, 0xD0, 0xD1, 0xD2, 0xD3):
+            return True
+        if op == 0x0F and self.add4s_count is None:
+            sub_op = self.raw[self.position_0f]
+            return 0x12 <= sub_op <= 0x17 or 0x1A <= sub_op <= 0x1F
+        return False
 
     ALU = ("add", "or", "adc", "sbb", "and", "sub", "xor", "cmp")
 
@@ -1214,7 +1235,8 @@ def _cycles(self, op):
     REP instruction, those of one pass (Repeat.entry has the rest). The segment prefixes' CLK(2) each are in
     (for a REP instruction, in its entry), and so are the handlers' calls of others (RETI's i_popf: 19 + 5); an
     interrupt's entry adds i_pushf's 3 (the runtime's)."""
-    prefixes = 2 * self.segment_prefixes if self.repeat is None else 0
+    # (the segment prefixes' are the lift's first statement, but under a REP prefix, where MAME's do_rep* has them)
+    prefixes = 2 * self.segment_prefixes if self.repeat is None and self.rep is not None else 0
     value = self._base_cycles(op)
     if value is None:
         return prefixes or None

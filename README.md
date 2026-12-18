@@ -41,10 +41,11 @@ A folder holding the set's `.zip`, or a frontend's archive with `roms/nbbatman.z
 | `tools/nbbatman_rom.py` | the ROM set: its files by hash, the M92 board's regions, the V35's opcode decryption |
 | `tools/game_profile.py` | what the core needs to know of this game |
 | `tools/verify_rom.py` | checks a ROM set |
-| `tools/v33/` | the NEC V33 frontend (and the V35's): decoder and disassembler, checked against MAME's at every offset; the lift into the core's IR (`lift.py`) and its interpreter (`interpret.py`), checked against MAME's V33 core instruction by instruction (`check_lift.py`); the translation scaffold (`translate.py`: the program as C an instruction at a time, into `build/generated/`, never committed); the decompiler's frontend (`function.py`: the program as functions of the core's IR blocks, the stack as the C keeps it, the block timing), the decompiler (`decompile.py`: the C, `--check` for the passes alone) and its C writer (`v33_emit.py`) |
+| `tools/v33/` | the NEC V33 frontend (and the V35's): decoder and disassembler, checked against MAME's at every offset; the lift into the core's IR (`lift.py`) and its interpreter (`interpret.py`), checked against MAME's V33 and V35 cores instruction by instruction (`check_lift.py`, `--chip v35`); the translation scaffold (`translate.py`: the program as C an instruction at a time, into `build/generated/`, never committed); the decompiler's frontend (`function.py`: the program as functions of the core's IR blocks, the stack as the C keeps it, the block timing), the decompiler (`decompile.py`: the C, `--check` for the passes alone) and its C writer (`v33_emit.py`) |
 | `tools/disassemble.py`, `symbols.txt` | the main program's static analysis from its vectors and its listing; what it cannot find alone |
+| `tools/disassemble_sound.py`, `sound_symbols.txt` | the sound program's (the V35's) static analysis; its dispatcher's tables |
 | `tools/traces_to_symbols.py` | the reference's traces (`m92ref --jumps`) into `symbols.txt`: the indirect jumps' and calls' targets |
-| `runtime/` | the M92 board's runtime in C: its input ports (`m92/inputs.h`), the V33 the translated program runs on (`v33/cpu.h`: MAME's execute loop, interrupts and prefetch queue), the decompiled program's (`v33/program.h`: the bus, the interrupts, the blocks' time, the tasks' exit) |
+| `runtime/` | the M92 board's runtime in C: its input ports (`m92/inputs.h`), the V33 the translated program runs on (`v33/cpu.h`: MAME's execute loop, interrupts and prefetch queue), the sound CPU the translated sound program runs on (`v35/cpu.h`: MAME's V35, its internal RAM and registers, its interrupt controller), the decompiled program's (`v33/program.h`: the bus, the interrupts, the blocks' time, the tasks' exit) |
 | `ports/sdl/` | the window port on SDL 3: the picture edge to edge, the touch controls, the ROM set's check |
 | `ports/ios/` | the iOS app: its CMake, Info.plist, launch screen |
 | `tests/` | the controls' checks |
@@ -89,6 +90,9 @@ python tools/v33/translate.py path/to/nbbatman.zip    # build/generated/v33_prog
 reference/build.sh                                    # now builds build/m92ref_x too
 build/m92ref_x --frames 4000 --hashes build/x.hash && build/m92ref --frames 4000 --hashes build/ref.hash
 cmp build/x.hash build/ref.hash
+python tools/v33/translate.py path/to/nbbatman.zip --chip v35   # build/generated/v35_program.c, the sound program
+reference/build.sh                                    # now builds build/m92ref_s: the sound CPU translated
+build/m92ref_s --frames 4000 --hashes build/s.hash && cmp build/s.hash build/ref.hash   # the sixth column: the sound CPU's state
 ```
 
 The decompiled C's timing on the same board (`--timing blocks`: interrupts and the board's events between the C's
