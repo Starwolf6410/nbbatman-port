@@ -27,6 +27,9 @@ extern "C" {
 #define M92_SCREEN_HEIGHT 240
 #define M92_VISIBLE_X 80
 #define M92_VISIBLE_Y 8
+/* the port's wider picture (m92_video_set_margin): up to 96 pixels more of the playfields at each side, 512 in all */
+#define M92_MARGIN_MAX 96
+#define M92_PICTURE_MAX (M92_SCREEN_WIDTH + 2 * M92_MARGIN_MAX)
 
 /* the graphics ROMs, decoded to one byte a pixel (MAME's gfx_element) */
 struct m92_gfx {
@@ -63,8 +66,12 @@ struct m92_video {
 	/* the first line not drawn yet this frame (MAME's last partial scan) */
 	int next_line;
 
-	uint16_t pens[M92_SCREEN_HEIGHT][M92_SCREEN_WIDTH];
-	uint8_t priority[M92_SCREEN_HEIGHT][M92_SCREEN_WIDTH];
+	/* the pixels drawn at each side beyond the board's 320 (0: the board's picture, MAME's) */
+	int margin;
+
+	/* the screen's lines from x 80 - M92_MARGIN_MAX: the board's 320 pixels at M92_MARGIN_MAX */
+	uint16_t pens[M92_SCREEN_HEIGHT][M92_PICTURE_MAX];
+	uint8_t priority[M92_SCREEN_HEIGHT][M92_PICTURE_MAX];
 };
 
 void m92_video_init(struct m92_video *video, const struct m92_gfx *gfx, const uint16_t *vram,
@@ -75,7 +82,12 @@ void m92_video_master_control_written(struct m92_video *video, int offset);
 void m92_video_frame_start(struct m92_video *video);
 /* draws the lines not drawn yet, up to and including screen line LINE (0-261) */
 void m92_video_update(struct m92_video *video, int line);
-/* the picture in colour: 0xffRRGGBB, M92_SCREEN_WIDTH pixels a row, PITCH pixels apart */
+/* the port's wider picture: MARGIN pixels more at each side (0 to M92_MARGIN_MAX; from the next frame on). The
+   game never drew there: the playfields' columns beyond the board's screen, and the sprites over them, as the
+   board would have drawn them on a wider screen */
+void m92_video_set_margin(struct m92_video *video, int margin);
+static inline int m92_video_width(const struct m92_video *video) { return M92_SCREEN_WIDTH + 2 * video->margin; }
+/* the picture in colour: 0xffRRGGBB, m92_video_width() pixels a row, PITCH pixels apart */
 void m92_video_rgb(const struct m92_video *video, uint32_t *out, size_t pitch);
 
 #ifdef __cplusplus

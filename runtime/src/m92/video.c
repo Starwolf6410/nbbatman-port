@@ -7,6 +7,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* the screen x of the pens' column 0 */
+#define ORIGIN (M92_VISIBLE_X - M92_MARGIN_MAX)
+
 /* ---- the graphics ROMs ---- */
 
 int m92_gfx_decode(struct m92_gfx *gfx, const uint8_t *tiles, size_t tiles_size, const uint8_t *sprites,
@@ -116,6 +119,7 @@ static void draw_playfield(struct m92_video *video, int layer, int wide, int bac
 	/* the screen's visible area's x0 + x1 + 1 and y0 + y1 + 1: MAME flips around their middle */
 	const int xextent = M92_VISIBLE_X * 2 + M92_SCREEN_WIDTH, yextent = M92_VISIBLE_Y * 2 + M92_SCREEN_HEIGHT;
 
+	const int left = M92_VISIBLE_X - video->margin, right = M92_VISIBLE_X + M92_SCREEN_WIDTH + video->margin;
 	const int scrolly = video->pf_control[layer][0];
 	const int ypos = flip ? effective(yextent - height - (dy_flipped - scrolly), height)
 	                      : effective(dy - scrolly, height);
@@ -133,7 +137,7 @@ static void draw_playfield(struct m92_video *video, int layer, int wide, int bac
 		uint8_t *pri = video->priority[y - M92_VISIBLE_Y];
 		const int tile_row = memory_row >> 3, py = memory_row & 7;
 
-		for (int x = M92_VISIBLE_X; x < M92_VISIBLE_X + M92_SCREEN_WIDTH; x++) {
+		for (int x = left; x < right; x++) {
 			int column = (x - xpos) % width;
 			if (column < 0)
 				column += width;
@@ -148,8 +152,8 @@ static void draw_playfield(struct m92_video *video, int layer, int wide, int bac
 			if (!((opaque_pens[laynum2][group][back] >> pen) & 1))
 				continue;
 			const int color = ((attrib & 0x7f) | palette_high) & 0x1ff;
-			pens[x - M92_VISIBLE_X] = (uint16_t)(color * 16 + pen);
-			pri[x - M92_VISIBLE_X] |= priority;
+			pens[x - ORIGIN] = (uint16_t)(color * 16 + pen);
+			pri[x - ORIGIN] |= priority;
 		}
 	}
 }
@@ -161,6 +165,7 @@ static void draw_sprite_tile(struct m92_video *video, uint32_t code, int color, 
 {
 	const uint8_t *source = video->gfx->sprites + (size_t)(code % video->gfx->sprite_count) * 256;
 	const uint16_t base = (uint16_t)((color & 0x1ff) * 16);
+	const int left = M92_VISIBLE_X - video->margin, right = M92_VISIBLE_X + M92_SCREEN_WIDTH + video->margin;
 	pmask |= 1u << 31;
 	for (int dy = 0; dy < 16; dy++) {
 		const int y = sy + dy;
@@ -171,14 +176,14 @@ static void draw_sprite_tile(struct m92_video *video, uint32_t code, int color, 
 		uint8_t *pri = video->priority[y - M92_VISIBLE_Y];
 		for (int dx = 0; dx < 16; dx++) {
 			const int x = sx + dx;
-			if (x < M92_VISIBLE_X || x >= M92_VISIBLE_X + M92_SCREEN_WIDTH)
+			if (x < left || x >= right)
 				continue;
 			const int pen = line[flipx ? 15 - dx : dx];
 			if (pen == 0)
 				continue;
-			uint8_t *p = &pri[x - M92_VISIBLE_X];
+			uint8_t *p = &pri[x - ORIGIN];
 			if (!((1u << (*p & 0x1f)) & pmask))
-				pens[x - M92_VISIBLE_X] = (uint16_t)(base + pen);
+				pens[x - ORIGIN] = (uint16_t)(base + pen);
 			*p = 31;
 		}
 	}
@@ -268,11 +273,17 @@ void m92_video_update(struct m92_video *video, int line)
 	video->next_line = line + 1;
 }
 
+void m92_video_set_margin(struct m92_video *video, int margin)
+{
+	video->margin = margin < 0 ? 0 : margin > M92_MARGIN_MAX ? M92_MARGIN_MAX : margin;
+}
+
 void m92_video_rgb(const struct m92_video *video, uint32_t *out, size_t pitch)
 {
+	const int width = m92_video_width(video), first = M92_MARGIN_MAX - video->margin;
 	for (int y = 0; y < M92_SCREEN_HEIGHT; y++)
-		for (int x = 0; x < M92_SCREEN_WIDTH; x++) {
-			const unsigned pen = video->pens[y][x] & 0x1fff;
+		for (int x = 0; x < width; x++) {
+			const unsigned pen = video->pens[y][first + x] & 0x1fff;
 			if (video->palette_written && !video->palette_written[pen]) {
 				/* MAME's palette before the game writes the entry: bit 0 red, 1 green, 2 blue */
 				out[(size_t)y * pitch + x] = 0xff000000u | ((pen & 1) ? 0xff0000u : 0) | ((pen & 2) ? 0xff00u : 0) |

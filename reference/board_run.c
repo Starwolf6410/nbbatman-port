@@ -76,13 +76,14 @@ static void set_inputs(struct run *r, unsigned long long f)
 
 static void picture(const struct m92_board *board, const char *path)
 {
-	static uint32_t rgb[M92_SCREEN_WIDTH * M92_SCREEN_HEIGHT];
-	m92_board_picture(board, rgb, M92_SCREEN_WIDTH);
+	static uint32_t rgb[M92_PICTURE_MAX * M92_SCREEN_HEIGHT];
+	const int width = m92_video_width(&board->video);
+	m92_board_picture(board, rgb, (size_t)width);
 	FILE *file = fopen(path, "wb");
 	if (!file)
 		return;
-	fprintf(file, "P6\n%d %d\n255\n", M92_SCREEN_WIDTH, M92_SCREEN_HEIGHT);
-	for (int i = 0; i < M92_SCREEN_WIDTH * M92_SCREEN_HEIGHT; i++) {
+	fprintf(file, "P6\n%d %d\n255\n", width, M92_SCREEN_HEIGHT);
+	for (int i = 0; i < width * M92_SCREEN_HEIGHT; i++) {
 		const unsigned char bytes[3] = { (unsigned char)(rgb[i] >> 16), (unsigned char)(rgb[i] >> 8),
 		                                 (unsigned char)rgb[i] };
 		fwrite(bytes, 1, 3, file);
@@ -120,7 +121,8 @@ int main(int argc, char **argv)
 	const char *regions = "build/regions", *hashes_path = NULL, *audio_path = NULL;
 	static struct run r;
 	r.frames = 600;
-	int service = 0, flip = 0;
+	int service = 0, flip = 0, margin = 0;
+	unsigned long long restart = 0;
 	for (int i = 1; i < argc; i++) {
 		const char *o = argv[i];
 #define NEXT() (i + 1 < argc ? argv[++i] : (fprintf(stderr, "%s: a value\n", o), exit(2), ""))
@@ -143,6 +145,8 @@ int main(int argc, char **argv)
 			r.shot_dir = NEXT();
 		} else if (!strcmp(o, "--service")) service = 1;
 		else if (!strcmp(o, "--flip")) flip = 1;
+		else if (!strcmp(o, "--margin")) margin = atoi(NEXT());
+		else if (!strcmp(o, "--restart")) restart = strtoull(NEXT(), NULL, 0);
 		else {
 			fprintf(stderr, "board_run: unknown option %s\n", o);
 			return 2;
@@ -172,6 +176,31 @@ int main(int argc, char **argv)
 	r.hashes = hashes_path ? fopen(hashes_path, "w") : NULL;
 	FILE *audio = audio_path ? fopen(audio_path, "wb") : NULL;
 
+	m92_video_set_margin(&board.video, margin);
+	if (restart) {
+		/* RESTART frames, then the board restarted (the app's service switch, RESET): from there the run is a
+		   fresh one's */
+		const unsigned long long frames = r.frames;
+		FILE *hashes = r.hashes;
+		r.frames = restart;
+		r.hashes = NULL;
+		set_inputs(&r, 0);
+		while (!r.stop)
+			m92_board_run_frame(&board);
+		m92_board_free(&board);
+		if (!m92_board_init(&board, &rg, audio_path ? 48000 : 0)) {
+			fprintf(stderr, "board_run: out of memory\n");
+			return 1;
+		}
+		board.on_frame = on_frame;
+		board.on_frame_context = &r;
+		m92_video_set_margin(&board.video, margin);
+		m92_coins_init(&r.coin_state);
+		r.frames = frames;
+		r.hashes = hashes;
+		r.frame = 0;
+		r.stop = 0;
+	}
 	set_inputs(&r, 0);
 	static float samples[4096];
 	while (!r.stop) {

@@ -176,7 +176,7 @@ static void test_touches(void)
 	touch_down(&touch, 8, layout->buttons[TOUCH_MENU].x, layout->buttons[TOUCH_MENU].y);
 	touch_up(&touch, 8);
 	CHECK(touch.menu_open);
-	touch_down(&touch, 9, layout->stick.x + layout->stick.r, layout->stick.y);   /* outside the panel: closes */
+	touch_down(&touch, 9, layout->safe.x + 2, layout->safe.y + layout->safe.h - 2);   /* outside the panel: closes */
 	CHECK(!touch.menu_open);
 	touch_up(&touch, 9);
 	touch_down(&touch, 8, layout->buttons[TOUCH_MENU].x, layout->buttons[TOUCH_MENU].y);
@@ -196,6 +196,13 @@ static void test_touches(void)
 	CHECK(output.player == 0);
 	touch_up(&touch, 11);
 	touch_up(&touch, 12);
+	item = layout->menu_items[MENU_PICTURE];
+	touch_down(&touch, 14, item.x + item.w / 2, item.y + item.h / 2);
+	touch_up(&touch, 14);
+	output = touch_poll(&touch);
+	CHECK(output.next_picture);
+	CHECK(!output.toggle_service_mode);
+	CHECK(!touch_poll(&touch).next_picture);
 	item = layout->menu_items[MENU_RESUME];
 	touch_down(&touch, 13, item.x + item.w / 2, item.y + item.h / 2);
 	touch_up(&touch, 13);

@@ -9,19 +9,22 @@ frame by frame against MAME, on a native runtime for the Irem M92 board.
 takes its graphics and sound out of it on the device. The iOS app is the same for every player and never carries
 anything of the game.
 
-> **Status: early work.** The foundations are in, and the iOS app's shell: the screen, the touch controls, the
-> operator's menu, the ROM set's check. The game itself does not run yet. See [docs/PLAN.md](docs/PLAN.md).
+> **Status: the game runs.** Both programs decompiled to C, on the M92 board in C, with its picture, its sound and
+> the touch controls, in the app on computers (built and run on Linux). The iOS app is written but not yet built on
+> a Mac nor run on an iPhone. Names and types in the C are still to come. See [docs/PLAN.md](docs/PLAN.md).
 
 ## The iOS app ([ports/ios](ports/ios/README.md))
 
-- Landscape, full screen edge to edge: the picture fills the screen's shape, under the notch or Dynamic Island,
-  with no black bars (the game's 320x240 picture scaled to the screen's height, the sides widened).
+- Landscape, full screen edge to edge: the picture fills the screen, under the notch or Dynamic Island, with no
+  black bars. MENU > PICTURE chooses: FULL SCREEN (the game's 320x240 stretched to the screen), 4:3 (the game's
+  shape, as tall as the screen, the controls beside it) or WIDE (as tall as the screen, more of the playfields at
+  the sides; the game never meant them to be seen, and they can look untidy).
 - Touch controls: a stick under the left thumb, ATTACK, JUMP and SPECIAL (both) on the right, START, and **COIN**.
 - **MENU**: the operator's switches: SERVICE MODE (the board's service switch: the game's own service mode, its
-  settings and tests), the TEST switch, SERVICE COIN, RESET.
+  settings and tests), the TEST switch, SERVICE COIN, PICTURE, RESET.
 - Game controllers (MFi, Xbox, PlayStation, Switch Pro); the touch controls hide while one is used.
-- Your `nbbatman.zip` goes in the app's folder in the Files app (**On My iPhone > Bat Man**); the first run takes
-  the assets out of it.
+- Your `nbbatman.zip` goes in the app's folder in the Files app (**On My iPhone > Bat Man**); the app reads the
+  graphics, the sound and the programs' data out of it each time it starts.
 
 ## The ROM set
 
@@ -46,19 +49,31 @@ A folder holding the set's `.zip`, or a frontend's archive with `roms/nbbatman.z
 | `tools/disassemble_sound.py`, `sound_symbols.txt` | the sound program's (the V35's) static analysis; its dispatcher's tables |
 | `tools/traces_to_symbols.py` | the reference's traces (`m92ref --jumps`) into `symbols.txt`: the indirect jumps' and calls' targets |
 | `runtime/` | the M92 board's runtime in C: the board (`m92/board.h`: memory, ports, interrupt controller, latches, screen timing, DMA, the sound chips and the sound out) on MAME's scheduler (`m92/scheduler.h`), the YM2151 (ymfm, `third_party/ymfm`), the coroutines the programs run in (`coroutine.h`), its video (`m92/video.h`: the playfields, the sprites and their priorities, partial updates, as MAME draws them), its input ports (`m92/inputs.h`), the V33 the translated program runs on (`v33/cpu.h`: MAME's execute loop, interrupts and prefetch queue), the sound CPU the translated sound program runs on (`v35/cpu.h`: MAME's V35, its internal RAM and registers, its interrupt controller), the decompiled program's (`v33/program.h`: the bus, the interrupts, the blocks' time, the tasks' exit) and the decompiled sound program's (`v35/program.h`) |
-| `ports/sdl/` | the window port on SDL 3: the picture edge to edge, the touch controls, the ROM set's check |
+| `ports/sdl/` | the app on SDL 3: the board's frames, picture and sound, the touch controls, the ROM set's check (`romcheck.c`) and its loading (`romload.c`, zlib) |
 | `ports/ios/` | the iOS app: its CMake, Info.plist, launch screen |
 | `tests/` | the controls' checks |
 | `reference/` | from MAME (BSD-3-Clause, reference tools only, never in the game): the NEC disassembler as an oracle, the V33 and V35 cores in `m92ref`, the board model the decompiled program will be checked against |
 | `tools/make_regions.py` | the board's regions from a ROM set into `build/regions/`, for `m92ref` |
 
-## Building on a computer
+## Building the game
+
+The game's C is written from your ROM set, on your computer, and stays there (`build/` is never committed): the
+decompiler (Python 3, the `tools/core` submodule) writes the programs into `build/src` and their blocks' timing
+into `build/generated`, and CMake builds them in with the board. Without them the app is built all the same and
+says that the game's C is missing.
 
 ```bash
+git submodule update --init
+python tools/v33/decompile.py path/to/nbbatman.zip              # the main program: build/src, build/generated
+python tools/v33/decompile.py path/to/nbbatman.zip --chip v35   # the sound program: build/src/sound
 cmake -S . -B build/sdl -DCMAKE_BUILD_TYPE=Release && cmake --build build/sdl
 ctest --test-dir build/sdl
 build/sdl/bin/BatMan --rom path/to/nbbatman.zip
 ```
+
+The iOS app the same way, the C written first (ports/ios/README.md). Options: `--fullscreen`, `--picture
+full|4:3|wide`, `--screenshot FILE --frames N` (the picture after N frames, run as fast as they go), `--coin N`,
+`--start N`, `--menu`.
 
 Keyboard: arrows, Z attack, X jump, C special, Enter start, 5 coin, 9 service coin, F2 test, Escape the menu.
 
@@ -135,13 +150,16 @@ build/m92ref --frames 4000 --video-shots 50 41 3999 build/pictures
 python reference/compare_pictures.py build/snap/nbbatman build/pictures 50 41
 ```
 
-The board in C (`runtime/src/m92/board.c`) with both decompiled programs, against the reference's board with them:
+The board in C (`runtime/src/m92/board.c`) with both decompiled programs, against the reference's board with them
+(`--restart N`: the board restarted after N frames, as the app's SERVICE MODE and RESET do, then the same run;
+`--margin M`: the WIDE picture's pixels at each side, in `--video-shots`):
 
 ```bash
 reference/build.sh                                    # builds build/board_run and build/m92ref_cs from build/src
 build/board_run --frames 4000 --hashes build/board.hash --audio build/sound.f32   # 48 kHz mono float
 build/m92ref_cs --frames 4000 --hashes build/cs.hash
 cmp build/board.hash build/cs.hash
+build/board_run --restart 777 --frames 4000 --hashes build/restart.hash && cmp build/board.hash build/restart.hash
 ```
 
 The static analysis with the reference's traces:

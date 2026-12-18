@@ -113,7 +113,7 @@ the game.
      (the main program's figures above are unchanged by it). Against MAME's own timing the sound's block timing
      leaves the main program's state the same on every frame but one, and the sound's state on every frame of
      the service mode, the attract mode's but 7, and the game's up to frame 1386
-   - to do: names and types; the coroutine on iOS (no ucontext there)
+   - to do: names and types
 6. **The board runtime** in C (`runtime/`): the M92 video (tilemaps, sprites, priorities), the GA20, the YM2151
    (ymfm), the interrupt controller, the inputs
    - the video — done: `runtime/src/m92/video.c`, MAME's m92_v.cpp in C with the rules of MAME's tilemaps and
@@ -137,13 +137,24 @@ the game.
    - the coroutines — done: `runtime/src/coroutine.c`, a stack switch in assembly for arm64 and x86_64 (iOS has no
      ucontext; ucontext stays for other processors). The same hashes as with ucontext, and on arm64 (built for
      Linux, run in qemu) the same as on x86_64
-   - to do: the app on the board
-7. **The assets**: graphics and samples out of the ROM set on the device (`extract`), never in the repository
+   - the app on the board — done: `ports/sdl/main.c` runs the board a frame at a time (60.01 Hz), its picture into
+     a streaming texture, its sound into an SDL audio stream (no more than 0.1 s waiting), the ROM set unpacked from
+     the player's zip (`ports/sdl/romload.c`, zlib; the regions byte for byte `tools/make_regions.py`'s); SERVICE MODE
+     and RESET restart the board (free and init: `board_run --restart` gives the fresh run's hashes on every
+     frame). CMake builds the decompiled C in when it is in `build/src` and `build/generated`
+     (`NBBATMAN_SOURCE`, `NBBATMAN_GENERATED`), the app without it otherwise
+   - the picture's shape: FULL SCREEN (stretched, the default), 4:3, WIDE (`m92_video_set_margin`: the playfields
+     and the sprites drawn up to 96 pixels beyond each side, as the board would draw them on a wider screen; the
+     board's own 320 columns are unchanged, MAME's pictures as before). WIDE is not the default: the boot, the
+     title and the cut scenes leave tiles in the columns the game never shows
+   - to do: built and run on a Mac and an iPhone
+7. **The assets** — done: the app reads the graphics, the samples and the programs' data from the player's zip each
+   time it starts (`ports/sdl/romload.c`), never kept apart nor in the repository
 8. **The ports** (`ports/`) — the shell is in: the window, the picture's shape, the touch controls and the operator's
    menu, the ROM set's check, the input ports (`runtime/src/inputs.c`), checked by `tests/test_controls.c`;
-   built and run on Linux, not yet on a Mac. SDL 3 for computers; **iOS**: the app (landscape, full screen edge to edge, the
-   picture WIDE to the screen's shape between the notch's sides), touch controls (stick, ATTACK, JUMP, START,
-   COIN, and SERVICE for the game's service mode), game controllers, the ROM set in the app's folder
+   built and run on Linux, not yet on a Mac. SDL 3 for computers; **iOS**: the app (landscape, full screen edge to edge,
+   MENU > PICTURE for FULL SCREEN, 4:3 or WIDE), touch controls (stick, ATTACK, JUMP, START, COIN, and SERVICE
+   MODE for the game's service mode), game controllers, the ROM set in the app's folder
 
 ## The iOS controls
 

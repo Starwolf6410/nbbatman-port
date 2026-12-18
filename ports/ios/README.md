@@ -4,16 +4,24 @@ The game for iPhone and iPad as an `.ipa`. **The app carries nothing of the game
 device, so the `.ipa` is the same for every player, and it is never on the App Store (the game is Irem's, the player
 brings the ROM set).
 
-> **Today** the app is the port's preview: it checks your ROM set and shows the board's input ports as the touch
-> controls, a game controller or the keyboard set them, so the controls can be tried on a device. The game itself
-> comes with the decompilation and the board's runtime ([docs/PLAN.md](../../docs/PLAN.md)).
+The game is the decompiled C on the M92 board in C (the repository's README), built into the app from the C that
+the decompiler writes from **your** ROM set on your Mac: that C is the game's, so it is never in the repository,
+and an `.ipa` built with it is for your own devices only. Built without it, the app checks the ROM set and shows
+the board's input ports as the controls set them, so the controls can be tried on a device.
 
 ## The screen
 
-Landscape, full screen, edge to edge: the picture is as tall as the screen and as wide as its shape asks (the board's
-320x240 widened to the screen's shape, up to 512 pixels, the M92's tilemaps' width), under the notch or the Dynamic
-Island too, with no black bars on a phone. The controls stay inside the safe area. The home indicator is hidden and
-its swipe asked twice, so a thumb on the stick does not leave the game.
+Landscape, full screen, edge to edge, under the notch or the Dynamic Island too. MENU > PICTURE goes through three
+shapes, and the app keeps the choice:
+
+- **FULL SCREEN** (the first time): the board's 320x240 stretched to the whole screen, no black bars;
+- **4:3**: the board's shape, as tall as the screen, black at the sides, where the controls sit;
+- **WIDE**: as tall as the screen and as wide as its shape asks (up to 512 pixels, the board's whole line): the
+  playfields' columns beyond the board's screen are drawn at the sides. The game never showed them, so some
+  screens (the boot, the title, the cut scenes) show leftover tiles there.
+
+The controls stay inside the safe area. The home indicator is hidden and its swipe asked twice, so a thumb on the
+stick does not leave the game.
 
 ## The controls
 
@@ -29,6 +37,7 @@ its swipe asked twice, so a thumb on the stick does not leave the game.
 | &nbsp;&nbsp;SERVICE MODE | flips the board's service mode switch (DIP SW1:8) and restarts the board, which opens the game's own service mode (its settings and tests); again to leave it |
 | &nbsp;&nbsp;TEST SWITCH | the test switch, held while you touch it (the service mode's own pages) |
 | &nbsp;&nbsp;SERVICE COIN | a credit without the coin counter |
+| &nbsp;&nbsp;PICTURE | the picture's shape: FULL SCREEN, 4:3, WIDE |
 | &nbsp;&nbsp;RESET GAME | restarts the board |
 | &nbsp;&nbsp;RESUME | back to the game (or touch outside the menu) |
 
@@ -43,7 +52,9 @@ Put MAME's `nbbatman.zip` (Ninja Baseball Bat Man, World) itself in the app's fo
 - on the phone, the Files app: **On My iPhone > Bat Man** (On My iPad on an iPad);
 - on a Mac, the phone in Finder: **Files > Bat Man**.
 
-The app checks its 15 files by their CRC32 when it starts and each time it comes back to the foreground.
+The app checks its 15 files by their CRC32 when it starts and each time it comes back to the foreground until the
+game runs, then unpacks them (zlib) and starts the board. The sound plays through the device's speaker or
+headphones (48 kHz).
 
 ## Installing
 
@@ -53,8 +64,15 @@ on (Settings > Privacy & Security > Developer Mode).
 
 ## Building
 
-A Mac with Xcode and CMake 3.24 or later: the build is CMake's Xcode generator; SDL 3 comes from its source
-(3.4.20, static).
+A Mac with Xcode, CMake 3.24 or later and Python 3: the build is CMake's Xcode generator; SDL 3 comes from its
+source (3.4.20, static). First the game's C, from your ROM set (into `build/src` and `build/generated`, which the
+iOS build takes):
+
+```bash
+git submodule update --init
+python3 tools/v33/decompile.py path/to/nbbatman.zip
+python3 tools/v33/decompile.py path/to/nbbatman.zip --chip v35
+```
 
 For a device, `build/ios/bin/ios/BatMan.app` and `BatMan.ipa` beside it, not signed:
 
@@ -75,8 +93,9 @@ cmake --build build/ios-simulator --config Release --target nbbatman_ios_app -- 
 ## Not tried yet
 
 The iOS build has not been built nor run on a Mac, an iPhone or the Simulator: it was written on Linux, where the
-same code (`ports/sdl`) is built and run with SDL's offscreen driver, and the controls' logic checked by
-`tests/test_controls.c`.
+same code (`ports/sdl`) is built and run with the game (SDL's offscreen driver), the controls' logic checked by
+`tests/test_controls.c`, and the board with both programs run for arm64 (in qemu) with the same results as on
+x86_64.
 
 | File | |
 |---|---|

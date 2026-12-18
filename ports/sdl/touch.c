@@ -160,6 +160,7 @@ void touch_down(struct touch *touch, uint64_t id, float x, float y)
 				switch (item) {
 				case MENU_SERVICE_MODE: touch->toggle_service_mode = true; break;
 				case MENU_SERVICE_COIN: touch->service_coins++; break;
+				case MENU_PICTURE: touch->next_picture = true; break;
 				case MENU_RESET: touch->reset = true; touch->menu_open = false; break;
 				case MENU_RESUME: touch->menu_open = false; break;
 				default: break;
@@ -262,10 +263,11 @@ struct touch_output touch_poll(struct touch *touch)
 	output.coins = touch->coins;
 	output.service_coins = touch->service_coins;
 	output.toggle_service_mode = touch->toggle_service_mode;
+	output.next_picture = touch->next_picture;
 	output.reset = touch->reset;
 	output.menu_open = touch->menu_open;
 	touch->coins = touch->service_coins = 0;
-	touch->toggle_service_mode = touch->reset = false;
+	touch->toggle_service_mode = touch->next_picture = touch->reset = false;
 	return output;
 }
 
@@ -281,6 +283,9 @@ const char *touch_menu_label(const struct touch *touch, enum touch_menu_item ite
 	case MENU_SERVICE_MODE: return touch->service_mode ? "SERVICE MODE: ON (restarts)" : "SERVICE MODE: OFF (restarts)";
 	case MENU_TEST: return "TEST SWITCH (hold)";
 	case MENU_SERVICE_COIN: return "SERVICE COIN";
+	case MENU_PICTURE:
+		return touch->picture == PICTURE_4_3 ? "PICTURE: 4:3" : touch->picture == PICTURE_WIDE ? "PICTURE: WIDE" :
+		                                                                                         "PICTURE: FULL SCREEN";
 	case MENU_RESET: return "RESET GAME";
 	case MENU_RESUME: return "RESUME";
 	default: return "";

@@ -39,6 +39,7 @@ enum touch_menu_item {
 	MENU_SERVICE_MODE,    /* the service mode switch: on or off, and the board restarts */
 	MENU_TEST,            /* the test switch, held while touched */
 	MENU_SERVICE_COIN,
+	MENU_PICTURE,         /* the picture's shape: full screen, 4:3, wide */
 	MENU_RESET,
 	MENU_RESUME,
 	MENU_ITEMS
@@ -74,8 +75,17 @@ struct touch_output {
 	int coins;               /* COIN touched */
 	int service_coins;       /* MENU > SERVICE COIN */
 	bool toggle_service_mode;
+	bool next_picture;       /* MENU > PICTURE: the next shape */
 	bool reset;
 	bool menu_open;          /* the menu shows: the game pauses */
+};
+
+/* the picture's shapes, as MENU > PICTURE goes through them */
+enum touch_picture {
+	PICTURE_FULL,    /* the board's 4:3 picture stretched to the whole screen, edge to edge */
+	PICTURE_4_3,     /* the board's picture at its shape, as tall as the screen (the controls beside it) */
+	PICTURE_WIDE,    /* edge to edge with more of the playfields at the sides (where the game draws unseen) */
+	PICTURES
 };
 
 struct touch {
@@ -83,9 +93,10 @@ struct touch {
 	struct touch_finger fingers[TOUCH_FINGERS];
 	bool menu_open;
 	bool service_mode;       /* shown in the menu */
+	enum touch_picture picture;    /* shown in the menu */
 	bool visible;            /* hidden while a game controller is used */
 	int coins, service_coins;
-	bool toggle_service_mode, reset;
+	bool toggle_service_mode, next_picture, reset;
 };
 
 void touch_layout(struct touch_layout *layout, float width, float height, struct touch_rect safe);

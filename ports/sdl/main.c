@@ -5,22 +5,28 @@
  *
  * license:BSD-3-Clause
  *
- * The board's runtime (the decompiled game on the M92 runtime) is not in yet: until it is, the picture is the
- * port's own screen, which shows the ROM set's state and the board's input ports as the controls set them, so
- * that the controls can be tried on a device. The frame loop is the one the game will take: 60 frames a second
- * (the M92's is 60.0 Hz near enough: 26.666 MHz / 4 / 424 / 262), the inputs read once a frame
- * (m92_inputs_frame), the picture drawn at the screen's shape.
+ * The game: the board in C (runtime/src/m92/board.c) running the decompiled programs (NBBATMAN_GAME: the C that
+ * tools/v33/decompile.py writes from the player's ROM set, which is never in the repository nor in the app), with
+ * the ROM set's regions read from the player's nbbatman.zip (romload.c). A frame of the board a frame of its
+ * screen (60.01 Hz: 6.666 MHz / 424 / 262), the inputs set once a frame (m92_inputs_frame), the sound (48 kHz) to
+ * an SDL audio stream. Without the set (or built without the decompiled C) the picture is the port's own screen,
+ * which says what is missing and shows the input ports as the controls set them.
  *
- * The picture: the board's is 320x240; on a screen of another shape the game shows more of its world at the sides
- * (WIDE: the tilemaps are 512 pixels wide), as tall as the screen and as wide as its shape asks, up to 512 pixels,
- * so it fills the screen edge to edge, under the notch or the Dynamic Island too; the controls stay in the safe
- * area. picture_width() works it out; the runtime will draw at that width.
+ * The picture (MENU > PICTURE, kept between runs): FULL SCREEN, the board's 320x240 stretched edge to edge, under
+ * the notch or the Dynamic Island too; 4:3, the board's shape as tall as the screen, the controls beside it; WIDE,
+ * as tall as the screen and as wide as its shape asks up to 512 pixels, the playfields' columns beyond the board's
+ * screen drawn at the sides (m92_video_set_margin), which the game never showed and may leave untidy. The controls
+ * stay in the safe area.
+ *
+ * Service mode (MENU > SERVICE MODE) is the board's DIP switch, which the game reads as it starts: the board
+ * restarts (m92_board_free, m92_board_init), as it does for RESET.
  *
  * The ROM set: on iOS the app's Documents folder, which the Files app shows (On My iPhone > Bat Man); on a computer
  * the folder of the executable, the current folder or --rom PATH.
  *
- * Options (computers): --rom PATH, --fullscreen, --screenshot FILE (the first frame after --frames N, then quit),
- * --menu (opens the operator's menu, for a screenshot).
+ * Options (computers): --rom PATH, --fullscreen, --screenshot FILE (the picture after --frames N frames, then quit;
+ * the frames as fast as they run), --coin N and --start N (a coin, the start button at frame N), --menu (opens the
+ * operator's menu), --picture full|4:3|wide.
  */
 #define SDL_MAIN_USE_CALLBACKS 1
 #include <SDL3/SDL.h>
@@ -29,6 +35,10 @@
 #include "m92/inputs.h"
 #include "romcheck.h"
 #include "touch.h"
+#ifdef NBBATMAN_GAME
+#include "m92/board.h"
+#include "romload.h"
+#endif
 
 #include <stdio.h>
 #include <string.h>
@@ -36,7 +46,9 @@
 #define GAME_HEIGHT 240
 #define GAME_WIDTH 320
 #define WIDE_MAX 512
-#define FRAME_NS (SDL_NS_PER_SECOND / 60)
+/* the board's frame: 424 x 262 pixels at 6666666 a second */
+#define FRAME_NS ((uint64_t)SDL_NS_PER_SECOND * 424 * 262 / 6666666)
+#define AUDIO_RATE 48000
 
 struct app {
 	SDL_Window *window;
@@ -57,10 +69,17 @@ struct app {
 	bool gamepad_used;
 	const char *screenshot;
 	uint64_t screenshot_frame;
-	uint64_t iterations;
 	bool open_menu;
-	bool board_restarted;
 	int restarts;
+	enum touch_picture picture_mode;
+	uint64_t coin_at, start_at;
+#ifdef NBBATMAN_GAME
+	struct romload regions;
+	struct m92_board *board;
+	char rom_error[256];
+	SDL_AudioStream *audio;
+	float samples[4096];
+#endif
 };
 
 /* how wide the picture is for a screen of 'width' x 'height': the board's 240 lines tall, the screen's shape */
@@ -131,24 +150,119 @@ static void layout(struct app *app)
 	else
 		touch_resize(&app->touch, (float)w, (float)h, safe_pixels);  /* keeps the menu, the service switch, ... */
 
-	int wide = picture_width(w, h);
-	if (wide != app->picture_w || !app->picture) {
-		if (app->picture)
-			SDL_DestroyTexture(app->picture);
-		app->picture = SDL_CreateTexture(app->renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_TARGET, wide,
-		                                 GAME_HEIGHT);
-		SDL_SetTextureScaleMode(app->picture, SDL_SCALEMODE_NEAREST);
-		app->picture_w = wide;
+	app->picture_w = app->picture_mode == PICTURE_WIDE ? picture_width(w, h) : GAME_WIDTH;
+	if (!app->picture) {
+		/* the game's picture streams in; the port's own screen is drawn into it */
+		app->picture = SDL_CreateTexture(app->renderer, SDL_PIXELFORMAT_XRGB8888,
+#ifdef NBBATMAN_GAME
+		                                 app->board ? SDL_TEXTUREACCESS_STREAMING : SDL_TEXTUREACCESS_TARGET,
+#else
+		                                 SDL_TEXTUREACCESS_TARGET,
+#endif
+		                                 WIDE_MAX, GAME_HEIGHT);
+		/* PIXELART: the pixels' edges smooth, their insides sharp, at any scale (FULL SCREEN's are not square) */
+		SDL_SetTextureScaleMode(app->picture, SDL_SCALEMODE_PIXELART);
+	}
+#ifdef NBBATMAN_GAME
+	if (app->board)
+		m92_video_set_margin(&app->board->video, (app->picture_w - GAME_WIDTH) / 2);
+#endif
+}
+
+/* the picture's shape, kept between runs (the app's preferences folder) */
+static char *settings_path(void)
+{
+	char *folder = SDL_GetPrefPath("nbbatman-port", "BatMan");
+	if (!folder)
+		return NULL;
+	char *path = NULL;
+	SDL_asprintf(&path, "%ssettings.txt", folder);
+	SDL_free(folder);
+	return path;
+}
+
+static void load_settings(struct app *app)
+{
+	char *path = settings_path();
+	size_t size = 0;
+	char *text = path ? SDL_LoadFile(path, &size) : NULL;
+	if (text) {
+		int value = 0;
+		if (SDL_sscanf(text, "picture %d", &value) == 1 && value >= 0 && value < PICTURES)
+			app->picture_mode = (enum touch_picture)value;
+		SDL_free(text);
+	}
+	SDL_free(path);
+}
+
+static void save_settings(const struct app *app)
+{
+	char *path = settings_path();
+	char text[32];
+	int length = SDL_snprintf(text, sizeof(text), "picture %d\n", (int)app->picture_mode);
+	if (path && !SDL_SaveFile(path, text, (size_t)length))
+		SDL_Log("settings: %s", SDL_GetError());
+	SDL_free(path);
+}
+
+#ifdef NBBATMAN_GAME
+static void stop_board(struct app *app)
+{
+	if (app->board) {
+		m92_board_free(app->board);
+		SDL_free(app->board);
+		app->board = NULL;
 	}
 }
 
-/* the board restarts (the service switch flipped, RESET): the runtime will reset its CPUs here */
+static bool start_board(struct app *app)
+{
+	if (!app->regions.memory)
+		return false;
+	app->board = SDL_calloc(1, sizeof(*app->board));
+	if (!app->board || !m92_board_init(app->board, &app->regions.regions, app->audio ? AUDIO_RATE : 0)) {
+		SDL_free(app->board);
+		app->board = NULL;
+		SDL_snprintf(app->rom_error, sizeof(app->rom_error), "out of memory");
+	}
+	if (app->picture) {
+		SDL_DestroyTexture(app->picture);   /* the game's texture streams; the port's own screen is drawn into its */
+		app->picture = NULL;
+	}
+	layout(app);
+	if (!app->board)
+		return false;
+	if (app->audio)
+		SDL_ClearAudioStream(app->audio);
+	return true;
+}
+
+/* the ROM set read, and the board started on it (once the set is there and whole) */
+static void load_game(struct app *app)
+{
+	if (app->board || !app->rom_found || !romcheck_complete(&app->rom))
+		return;
+	if (!app->regions.memory && !romload_zip(app->rom_path, &app->regions, app->rom_error, sizeof(app->rom_error))) {
+		SDL_Log("ROM set: %s", app->rom_error);
+		return;
+	}
+	if (start_board(app))
+		SDL_Log("the board runs");
+}
+#endif
+
+/* the board restarts (the service switch flipped, RESET): the game starts again, and reads the switches */
 static void restart_board(struct app *app)
 {
 	app->restarts++;
-	app->board_restarted = true;
 	m92_coins_init(&app->coins);
 	SDL_Log("board restart (service mode %s)", app->controls.service_mode ? "on" : "off");
+#ifdef NBBATMAN_GAME
+	if (app->board) {
+		stop_board(app);
+		start_board(app);
+	}
+#endif
 }
 
 static uint8_t keyboard_player(const struct app *app)
@@ -198,23 +312,54 @@ static void frame(struct app *app)
 	}
 	if (touch.reset)
 		restart_board(app);
+	if (touch.next_picture) {
+		app->picture_mode = (enum touch_picture)((app->picture_mode + 1) % PICTURES);
+		app->touch.picture = app->picture_mode;
+		save_settings(app);
+		layout(app);
+	}
+	if (app->coin_at && app->frames == app->coin_at)
+		m92_coin_insert(&app->coins, 0);
 	for (int n = 0; n < touch.coins; n++)
 		m92_coin_insert(&app->coins, 0);
 	for (int n = 0; n < touch.service_coins; n++)
 		m92_service_coin_insert(&app->coins);
 	app->controls.test = touch.test || app->keyboard[SDL_SCANCODE_F2];
+	bool dma_busy = false;
+#ifdef NBBATMAN_GAME
+	if (app->board)
+		dma_busy = m92_board_dma_busy(app->board) != 0;
+#endif
 	if (touch.menu_open) {
-		/* the game waits while the operator's menu shows (the runtime will not run its frame) */
+		/* the game waits while the operator's menu shows: the board does not run */
 		app->controls.player[0] = 0;
 		app->controls.start[0] = false;
-		app->ports = m92_inputs_frame(&app->controls, &app->coins, false);
+		app->ports = m92_inputs_frame(&app->controls, &app->coins, dma_busy);
 		return;
 	}
 	app->controls.player[0] = (uint8_t)(touch.player | keyboard_player(app) | gamepad_player(app));
 	app->controls.start[0] = touch.start || app->keyboard[SDL_SCANCODE_RETURN] || app->keyboard[SDL_SCANCODE_1] ||
-	                         (app->gamepad && SDL_GetGamepadButton(app->gamepad, SDL_GAMEPAD_BUTTON_START));
-	app->ports = m92_inputs_frame(&app->controls, &app->coins, false);
+	                         (app->gamepad && SDL_GetGamepadButton(app->gamepad, SDL_GAMEPAD_BUTTON_START)) ||
+	                         (app->start_at && app->frames >= app->start_at && app->frames < app->start_at + 8);
+	app->ports = m92_inputs_frame(&app->controls, &app->coins, dma_busy);
 	app->frames++;
+#ifdef NBBATMAN_GAME
+	if (!app->board)
+		return;
+	m92_board_set_ports(app->board, app->ports);
+	m92_board_run_frame(app->board);
+	if (app->audio) {
+		/* the sound to the device; no more than a few frames' worth waits (the board's 60.01 Hz against the
+		   display's clock: what would pile up is dropped) */
+		const int most = (int)(AUDIO_RATE * sizeof(float) / 10);
+		for (size_t n; (n = m92_board_audio(app->board, app->samples, SDL_arraysize(app->samples))) > 0;)
+			if (SDL_GetAudioStreamQueued(app->audio) < most)
+				SDL_PutAudioStreamData(app->audio, app->samples, (int)(n * sizeof(float)));
+	} else {
+		while (m92_board_audio(app->board, app->samples, SDL_arraysize(app->samples)) > 0) {
+		}
+	}
+#endif
 }
 
 static void text(SDL_Renderer *renderer, float x, float y, const char *string, SDL_FColor color)
@@ -232,10 +377,21 @@ static void bits_line(char *out, size_t size, const char *name, uint16_t value)
 	SDL_snprintf(out, size, "%-10s %04X %.8s %.8s", name, value, bits, bits + 8);
 }
 
-/* the port's own screen, at the picture's size, until the runtime draws the game's */
+/* the game's picture, or the port's own screen when there is no game to run */
 static void draw_picture(struct app *app)
 {
 	SDL_Renderer *r = app->renderer;
+#ifdef NBBATMAN_GAME
+	if (app->board) {
+		void *pixels;
+		int pitch;
+		if (SDL_LockTexture(app->picture, NULL, &pixels, &pitch)) {
+			m92_board_picture(app->board, pixels, (size_t)pitch / 4);
+			SDL_UnlockTexture(app->picture);
+		}
+		return;
+	}
+#endif
 	SDL_SetRenderTarget(r, app->picture);
 	SDL_SetRenderDrawColor(r, 10, 12, 40, 255);
 	SDL_RenderClear(r);
@@ -250,8 +406,12 @@ static void draw_picture(struct app *app)
 	SDL_FColor white = {1, 1, 1, 1}, yellow = {1, 0.85f, 0.2f, 1}, red = {1, 0.4f, 0.35f, 1}, green = {0.4f, 1, 0.5f, 1};
 	float x = board.x + 8;
 	char line[96];
-	text(r, x, 8, "NINJA BASEBALL BAT MAN", yellow);
-	text(r, x, 18, "port preview: controls", white);
+	text(r, x, 8, "Ninja Baseball Bat Man", yellow);
+#ifdef NBBATMAN_GAME
+	text(r, x, 18, app->rom_error[0] ? app->rom_error : "the controls", app->rom_error[0] ? red : white);
+#else
+	text(r, x, 18, "built without the game's C", red);
+#endif
 	if (!app->rom_found) {
 		text(r, x, 36, "NO ROM SET", red);
 		text(r, x, 46, "Put MAME's nbbatman.zip in", white);
@@ -287,7 +447,6 @@ static void draw_picture(struct app *app)
 	text(r, x, 146, line, app->controls.service_mode ? red : white);
 	SDL_snprintf(line, sizeof(line), "picture %dx%d", app->picture_w, GAME_HEIGHT);
 	text(r, x, 164, line, white);
-	text(r, x, 222, "the game itself: not in yet", (SDL_FColor){0.6f, 0.6f, 0.8f, 1});
 	SDL_SetRenderTarget(r, NULL);
 }
 
@@ -299,16 +458,21 @@ static void draw(struct app *app)
 	SDL_GetRenderOutputSize(r, &w, &h);
 	SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
 	SDL_RenderClear(r);
-	/* edge to edge: the picture is the screen's shape (picture_width), up to WIDE_MAX's */
-	float scale = (float)h / GAME_HEIGHT;
-	float dw = (float)app->picture_w * scale, dh = (float)h;
-	if (dw > (float)w) {
-		scale = (float)w / (float)app->picture_w;
-		dw = (float)w;
-		dh = GAME_HEIGHT * scale;
+	/* FULL SCREEN: the whole screen; 4:3 and WIDE: as tall as the screen (as wide, on a screen narrower than the
+	   picture), WIDE's as wide as the screen's shape asks (picture_width) */
+	float dw = (float)w, dh = (float)h;
+	if (app->picture_mode != PICTURE_FULL) {
+		float scale = (float)h / GAME_HEIGHT;
+		dw = (float)app->picture_w * scale;
+		if (dw > (float)w) {
+			scale = (float)w / (float)app->picture_w;
+			dw = (float)w;
+			dh = GAME_HEIGHT * scale;
+		}
 	}
+	SDL_FRect source = {0, 0, (float)app->picture_w, GAME_HEIGHT};
 	SDL_FRect destination = {((float)w - dw) / 2, ((float)h - dh) / 2, dw, dh};
-	SDL_RenderTexture(r, app->picture, NULL, &destination);
+	SDL_RenderTexture(r, app->picture, &source, &destination);
 	touch_draw(r, &app->touch);
 	SDL_RenderPresent(r);
 }
@@ -329,7 +493,7 @@ SDL_AppResult SDL_AppInit(void **state, int argc, char **argv)
 	if (!app)
 		return SDL_APP_FAILURE;
 	*state = app;
-	const char *rom = NULL;
+	const char *rom = NULL, *picture = NULL;
 	bool fullscreen = false;
 	app->screenshot_frame = 2;
 	for (int n = 1; n < argc; n++) {
@@ -338,6 +502,9 @@ SDL_AppResult SDL_AppInit(void **state, int argc, char **argv)
 		else if (!strcmp(argv[n], "--screenshot") && n + 1 < argc) app->screenshot = argv[++n];
 		else if (!strcmp(argv[n], "--frames") && n + 1 < argc) app->screenshot_frame = SDL_strtoull(argv[++n], NULL, 0);
 		else if (!strcmp(argv[n], "--menu")) app->open_menu = true;
+		else if (!strcmp(argv[n], "--coin") && n + 1 < argc) app->coin_at = SDL_strtoull(argv[++n], NULL, 0);
+		else if (!strcmp(argv[n], "--start") && n + 1 < argc) app->start_at = SDL_strtoull(argv[++n], NULL, 0);
+		else if (!strcmp(argv[n], "--picture") && n + 1 < argc) picture = argv[++n];
 	}
 	SDL_SetAppMetadata("Ninja Baseball Bat Man", "0.1.0", "io.github.nbbatman-port");
 	/* iOS: landscape, the home indicator hidden and its swipe asked twice (a thumb on the stick slips onto it), the
@@ -363,8 +530,24 @@ SDL_AppResult SDL_AppInit(void **state, int argc, char **argv)
 	SDL_SetRenderVSync(app->renderer, 1);
 	m92_controls_init(&app->controls);
 	m92_coins_init(&app->coins);
+	load_settings(app);
+	if (picture)
+		app->picture_mode = !strcmp(picture, "wide") ? PICTURE_WIDE : !strcmp(picture, "4:3") ? PICTURE_4_3 : PICTURE_FULL;
 	layout(app);
+	app->touch.picture = app->picture_mode;    /* after touch_init, which layout's first call makes */
 	find_rom(app, rom);
+#ifdef NBBATMAN_GAME
+	if (!app->screenshot && SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+		/* the sound: 48 kHz, one channel, as the board mixes it (none: the game plays without) */
+		const SDL_AudioSpec spec = {SDL_AUDIO_F32, 1, AUDIO_RATE};
+		app->audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
+		if (app->audio)
+			SDL_ResumeAudioStreamDevice(app->audio);
+	}
+	if (!app->screenshot && !app->audio)
+		SDL_Log("no sound: %s", SDL_GetError());
+	load_game(app);
+#endif
 	if (app->open_menu)
 		app->touch.menu_open = true;
 	app->next_frame = SDL_GetTicksNS();
@@ -383,11 +566,26 @@ SDL_AppResult SDL_AppEvent(void *state, SDL_Event *event)
 		layout(app);
 		break;
 	case SDL_EVENT_DID_ENTER_FOREGROUND:
-		find_rom(app, NULL);    /* the player may have put the set in the Files app meanwhile */
+#ifdef NBBATMAN_GAME
+		if (!app->board) {
+			find_rom(app, NULL);    /* the player may have put the set in the Files app meanwhile */
+			load_game(app);
+		}
+		if (app->audio) {
+			SDL_ClearAudioStream(app->audio);
+			SDL_ResumeAudioStreamDevice(app->audio);
+		}
+#else
+		find_rom(app, NULL);
+#endif
 		app->next_frame = SDL_GetTicksNS();
 		break;
 	case SDL_EVENT_WILL_ENTER_BACKGROUND:
 		touch_cancel_all(&app->touch);
+#ifdef NBBATMAN_GAME
+		if (app->audio)
+			SDL_PauseAudioStreamDevice(app->audio);
+#endif
 		break;
 	case SDL_EVENT_FINGER_DOWN:
 		touch_down(&app->touch, event->tfinger.fingerID, event->tfinger.x * w, event->tfinger.y * h);
@@ -442,6 +640,16 @@ SDL_AppResult SDL_AppEvent(void *state, SDL_Event *event)
 SDL_AppResult SDL_AppIterate(void *state)
 {
 	struct app *app = state;
+	if (app->screenshot) {
+		/* the frames as fast as they run, the picture after the last */
+		while (app->frames < app->screenshot_frame && !app->touch.menu_open)
+			frame(app);
+		frame(app);
+		draw(app);
+		draw(app);
+		save_screenshot(app);
+		return SDL_APP_SUCCESS;
+	}
 	uint64_t now = SDL_GetTicksNS();
 	int steps = 0;
 	/* the board's frames at 60 a second, whatever the screen's refresh: never more than 4 to catch up */
@@ -452,13 +660,7 @@ SDL_AppResult SDL_AppIterate(void *state)
 	}
 	if (now > app->next_frame + 4 * FRAME_NS)
 		app->next_frame = now;
-	if (app->screenshot && steps == 0)
-		frame(app);
 	draw(app);
-	if (app->screenshot && ++app->iterations >= app->screenshot_frame) {
-		save_screenshot(app);
-		return SDL_APP_SUCCESS;
-	}
 	return SDL_APP_CONTINUE;
 }
 
@@ -470,6 +672,12 @@ void SDL_AppQuit(void *state, SDL_AppResult result)
 		return;
 	if (app->gamepad)
 		SDL_CloseGamepad(app->gamepad);
+#ifdef NBBATMAN_GAME
+	stop_board(app);
+	romload_free(&app->regions);
+	if (app->audio)
+		SDL_DestroyAudioStream(app->audio);
+#endif
 	if (app->picture)
 		SDL_DestroyTexture(app->picture);
 	SDL_free(app);

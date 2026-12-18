@@ -33,9 +33,9 @@ set(NBBATMAN_IOS_RESOURCES ports/ios/LaunchScreen.storyboard)
 set_source_files_properties(${NBBATMAN_IOS_RESOURCES} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 
 add_executable(nbbatman_ios MACOSX_BUNDLE ${NBBATMAN_PORT_SOURCES} ${NBBATMAN_IOS_RESOURCES})
-target_compile_definitions(nbbatman_ios PRIVATE TOUCH_WITH_SDL)
+target_compile_definitions(nbbatman_ios PRIVATE ${NBBATMAN_PORT_DEFINITIONS})
 target_include_directories(nbbatman_ios PRIVATE ports/sdl)
-target_link_libraries(nbbatman_ios PRIVATE nbbatman_runtime SDL3::SDL3-static)
+target_link_libraries(nbbatman_ios PRIVATE ${NBBATMAN_PORT_LIBRARIES})
 set_target_properties(nbbatman_ios PROPERTIES OUTPUT_NAME BatMan
 	MACOSX_BUNDLE_INFO_PLIST ${CMAKE_SOURCE_DIR}/ports/ios/Info.plist.in
 	MACOSX_BUNDLE_BUNDLE_NAME ${NBBATMAN_IOS_NAME} MACOSX_BUNDLE_GUI_IDENTIFIER ${NBBATMAN_IOS_ID}
