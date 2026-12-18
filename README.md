@@ -41,11 +41,11 @@ A folder holding the set's `.zip`, or a frontend's archive with `roms/nbbatman.z
 | `tools/nbbatman_rom.py` | the ROM set: its files by hash, the M92 board's regions, the V35's opcode decryption |
 | `tools/game_profile.py` | what the core needs to know of this game |
 | `tools/verify_rom.py` | checks a ROM set |
-| `tools/v33/` | the NEC V33 frontend (and the V35's): decoder and disassembler, checked against MAME's at every offset; the lift into the core's IR (`lift.py`) and its interpreter (`interpret.py`), checked against MAME's V33 and V35 cores instruction by instruction (`check_lift.py`, `--chip v35`); the translation scaffold (`translate.py`: the program as C an instruction at a time, into `build/generated/`, never committed); the decompiler's frontend (`function.py`: the program as functions of the core's IR blocks, the stack as the C keeps it, the block timing), the decompiler (`decompile.py`: the C, `--check` for the passes alone) and its C writer (`v33_emit.py`) |
+| `tools/v33/` | the NEC V33 frontend (and the V35's): decoder and disassembler, checked against MAME's at every offset; the lift into the core's IR (`lift.py`) and its interpreter (`interpret.py`), checked against MAME's V33 and V35 cores instruction by instruction (`check_lift.py`, `--chip v35`); the translation scaffold (`translate.py`: the program as C an instruction at a time, into `build/generated/`, never committed); the decompiler's frontend (`function.py`: the program as functions of the core's IR blocks, the stack as the C keeps it, the block timing), the decompiler (`decompile.py`: the C, `--check` for the passes alone, `--chip v35` for the sound program) and its C writer (`v33_emit.py`) |
 | `tools/disassemble.py`, `symbols.txt` | the main program's static analysis from its vectors and its listing; what it cannot find alone |
 | `tools/disassemble_sound.py`, `sound_symbols.txt` | the sound program's (the V35's) static analysis; its dispatcher's tables |
 | `tools/traces_to_symbols.py` | the reference's traces (`m92ref --jumps`) into `symbols.txt`: the indirect jumps' and calls' targets |
-| `runtime/` | the M92 board's runtime in C: its input ports (`m92/inputs.h`), the V33 the translated program runs on (`v33/cpu.h`: MAME's execute loop, interrupts and prefetch queue), the sound CPU the translated sound program runs on (`v35/cpu.h`: MAME's V35, its internal RAM and registers, its interrupt controller), the decompiled program's (`v33/program.h`: the bus, the interrupts, the blocks' time, the tasks' exit) |
+| `runtime/` | the M92 board's runtime in C: its input ports (`m92/inputs.h`), the V33 the translated program runs on (`v33/cpu.h`: MAME's execute loop, interrupts and prefetch queue), the sound CPU the translated sound program runs on (`v35/cpu.h`: MAME's V35, its internal RAM and registers, its interrupt controller), the decompiled program's (`v33/program.h`: the bus, the interrupts, the blocks' time, the tasks' exit) and the decompiled sound program's (`v35/program.h`) |
 | `ports/sdl/` | the window port on SDL 3: the picture edge to edge, the touch controls, the ROM set's check |
 | `ports/ios/` | the iOS app: its CMake, Info.plist, launch screen |
 | `tests/` | the controls' checks |
@@ -112,6 +112,16 @@ python tools/v33/decompile.py path/to/nbbatman.zip    # the C into build/src, it
 reference/build.sh                                    # now builds build/m92ref_c too (DECOMPILED=dir for another)
 build/m92ref_c --frames 4000 --hashes build/c.hash
 python reference/compare_states.py build/blocks.hash build/c.hash
+```
+
+The sound program the same way (`build/m92ref_sc`: the decompiled sound program, MAME's V33):
+
+```bash
+python tools/v33/decompile.py path/to/nbbatman.zip --chip v35    # build/src/sound, build/generated/v35_timing.c
+reference/build.sh                                    # now builds build/m92ref_sc too
+build/m92ref_s --sound-timing blocks --frames 4000 --hashes build/sound_blocks.hash
+build/m92ref_sc --frames 4000 --hashes build/sc.hash
+python reference/compare_states.py --sound build/sound_blocks.hash build/sc.hash
 ```
 
 The static analysis with the reference's traces:

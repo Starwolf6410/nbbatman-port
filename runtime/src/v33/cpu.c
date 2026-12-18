@@ -231,24 +231,35 @@ void v33_execute(struct v33 *cpu)
 			continue;
 		}
 		/* the decompiled C's timing: a whole block, its reads and writes at the time it starts, its cycles
-		   (MAME's, with the queue) charged where it ends, whatever the time left */
-		const int start = *cpu->icount;
-		int used = 0;
+		   (MAME's, with the queue) charged where it ends, whatever the time left. The instructions count their
+		   cycles aside: the board sees the block's start for every read and write of the block (a segment
+		   prefix's cycles or a read's before a write too), and what it does to the count meanwhile
+		   (abort_timeslice, where a write needs the other devices to catch up) stands */
+		int *const icount = cpu->icount;
+		int used = 0, ran = 1;
 #ifdef V33_TRACE
-		v33_trace(((uint32_t)cpu->r[V33_PS] << 4) + cpu->ip, start);
+		v33_trace(((uint32_t)cpu->r[V33_PS] << 4) + cpu->ip, *icount);
 #endif
 		for (;;) {
 			const int flags = v33_program_flags(cpu->r[V33_PS], cpu->ip);
-			*cpu->icount = start;
-			if (!run_one(cpu))
-				return;
-			used += start - *cpu->icount;
-			*cpu->icount = start - used;
+			int counted = *icount;
+			const int at = counted;
+			cpu->icount = &counted;
+			ran = run_one(cpu);
+			cpu->icount = icount;
+			used += at - counted;
+			if (!ran)
+				break;
 			if (cpu->halted || (flags & V33_ENDS) || (v33_program_flags(cpu->r[V33_PS], cpu->ip) & V33_LEADER))
 				break;
 			if (cpu->no_interrupt)
 				cpu->no_interrupt--;
 		}
+		*icount -= used;
+		if (cpu->halted || !ran)
+			*icount = 0;
+		if (!ran)
+			return;
 	}
 }
 

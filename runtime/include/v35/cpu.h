@@ -81,11 +81,19 @@ struct v35 {
 	uint8_t internal_ram[0x100];
 	/* a REP instruction broken off: it goes on, from PS:IP, when the loop comes back to it */
 	uint8_t rep_pending, resuming;
+	/* the decompiled C's timing (m92ref_s --timing blocks), as the V33's (v33/cpu.h): the program's blocks
+	   (v35_program_flags) run whole, their reads and writes at the time the block starts, their cycles charged
+	   where it ends; interrupts and the board's events only between blocks, and between the passes of a REP
+	   instruction */
+	uint8_t block_timing;
 	struct v35_bus bus;
 };
 
 /* the program's: its instructions by PS:IP (translate.py --chip v35's v35_program.c) */
 v35_instruction v35_program_find(uint16_t ps, uint16_t ip);
+/* V35_LEADER: a block starts there; V35_ENDS: the instruction ends its block */
+enum { V35_LEADER = 1, V35_ENDS = 2 };
+int v35_program_flags(uint16_t ps, uint16_t ip);
 
 void v35_reset(struct v35 *cpu);
 /* the lines: 0 (INT), NMI, and INTP0-2 (MAME's NEC_INPUT_LINE_INTP0 + n): a rising edge makes it pending */
@@ -96,6 +104,9 @@ void v35_set_intp_line(struct v35 *cpu, int n, int state);
 void v35_request(struct v35 *cpu, uint32_t source);
 /* runs while *icount > 0, as MAME's execute_run */
 void v35_execute(struct v35 *cpu);
+/* the interrupt the controller takes now (MAME's external_int: the source's request cleared, in service in ISPR):
+   its vector, -1 for INT (the host's acknowledge gives the vector), -2 for none */
+int v35_select_interrupt(struct v35 *cpu);
 
 /* ---- what the translated instructions call ---- */
 
@@ -107,8 +118,9 @@ uint8_t v35_in8(struct v35 *cpu, uint16_t port);
 uint16_t v35_in16(struct v35 *cpu, uint16_t port);
 void v35_out8(struct v35 *cpu, uint16_t port, uint8_t value);
 void v35_out16(struct v35 *cpu, uint16_t port, uint16_t value);
-/* the CPU's own interrupt (BRK, BRKV, the divide error): the PSW, PS and 'return_ip' pushed, the vector's handler */
-void v35_interrupt(struct v35 *cpu, unsigned vector, uint16_t return_ip);
+/* the CPU's own interrupt (BRK, BRKV, the divide error; and the controller's, -1 for INT): the PSW, PS and
+   'return_ip' pushed, the vector's handler */
+void v35_interrupt(struct v35 *cpu, int vector, uint16_t return_ip);
 void v35_halt(struct v35 *cpu);
 /* FINT: the interrupt in service at the highest priority ends */
 void v35_fint(struct v35 *cpu);

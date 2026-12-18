@@ -44,6 +44,9 @@ import lift as v33  # noqa: E402
 
 WORK_SEGMENT = 0xE000     # SS once the boot has set it (vector_255, 0000:041A)
 MASK20 = 0xFFFFF
+CHIP = v33.V33
+PREFIX = "v33"
+NAME_PREFIX = ""
 BLOCK = "v33_block"
 CYCLES = "v33_cycles"
 INTERRUPTS = "v33_interrupts"
@@ -54,6 +57,41 @@ TASK_EXIT = "v33_task_exit"
 REPEAT = "v33_repeat"
 RUNTIME = "v33_runtime"
 SYMBOLS = TOOLS.parent / "symbols.txt"
+# the flags the C keeps no state of: their reads are these constants, their writes go (the V35's IBRK stays set
+# from the reset, F0, F1 and MF clear: the sound program never changes them but through a PSW it pushed)
+CONSTANT_FLAGS = {"t": 0}
+BRANCH_TIMES = False
+
+
+def use(chip_name):
+    """The program the module works on: "v33", the main program (the default), or "v35", the sound program
+    (tools/disassemble_sound.py, sound_symbols.txt: SS is the sound RAM's segment after its reset, 0040:04C1; its
+    functions' names start with sound_; the effects are its runtime's, runtime/include/v35/program.h: sound_block and the rest)."""
+    global WORK_SEGMENT, CHIP, PREFIX, NAME_PREFIX, BLOCK, CYCLES, INTERRUPTS, INTERRUPTS_ENABLED, HALT
+    global TASK_CAUGHT, TASK_EXIT, REPEAT, RUNTIME, SYMBOLS, CONSTANT_FLAGS, BRANCH_TIMES
+    # (the sound program's runtime calls are sound_: v35_ are the translated program's, runtime/include/v35/cpu.h)
+    PREFIX = "sound" if chip_name == "v35" else chip_name
+    # the time of a conditional branch, taken or not, the runtime's (it knows by the block that comes next): the
+    # V35's (MAME's V30 counts: 10 cycles taken, 4 not); the V33's are the same either way but the loops'
+    BRANCH_TIMES = chip_name == "v35"
+    if chip_name == "v35":
+        import nbbatman_rom
+        CHIP = v33.v35_chip(nbbatman_rom.LEAGUEMAN_DECRYPTION)
+        WORK_SEGMENT = 0xA000
+        NAME_PREFIX = "sound_"
+        SYMBOLS = TOOLS.parent / "sound_symbols.txt"
+        # (and D: the reset clears it, the program's one write of it clears it, 0040:02FB)
+        CONSTANT_FLAGS = {"t": 0, "ibrk": 1, "f0": 0, "f1": 0, "mf": 0, "d": 0}
+    else:
+        CHIP = v33.V33
+        WORK_SEGMENT = 0xE000
+        NAME_PREFIX = ""
+        SYMBOLS = TOOLS.parent / "symbols.txt"
+        CONSTANT_FLAGS = {"t": 0}
+    BLOCK, CYCLES, INTERRUPTS = f"{PREFIX}_block", f"{PREFIX}_cycles", f"{PREFIX}_interrupts"
+    INTERRUPTS_ENABLED = f"helper:{PREFIX}_interrupts_enabled"
+    HALT, REPEAT, RUNTIME = f"{PREFIX}_halt", f"{PREFIX}_repeat", f"{PREFIX}_runtime"
+    TASK_CAUGHT, TASK_EXIT = f"helper:{PREFIX}_task_caught", f"{PREFIX}_task_exit"
 
 
 def linear(cs, ip):
@@ -94,10 +132,13 @@ class Program:
     """The main program's functions: entries, bodies ({linear address: Instruction}), names, and the lifted
     instructions."""
 
-    def __init__(self, analysis, sites, symbols=SYMBOLS):
+    def __init__(self, analysis, sites, symbols=None):
+        symbols = symbols or SYMBOLS
         self.analysis = analysis
         self.instructions = analysis.instructions
         self.read_directives(symbols)
+        self.dispatch_tables = {address: self.table_entries(address, count)
+                                for address, count in self.tables.items()} if self.dispatchers else {}
         self.sites = {linear(*site): sorted({linear(*target) for target in targets})
                       for site, targets in sites.items()}
         self._lifted = {}
@@ -110,16 +151,20 @@ class Program:
                 entries |= set(targets)
         # the code that sets SP to a constant (the boot's, again where it starts over) starts a stack, and a function
         entries |= {address for address in self.instructions if self.sets_stack(address)}
-        self.entries = {entry for entry in entries if entry in self.instructions}
+        # the dispatchers' tables: each entry is called (Builder.dispatch)
+        entries |= {target for targets in self.dispatch_tables.values() for target in targets}
+        # (a dispatcher is not a function: its callers have its instructions, Builder.dispatch)
+        self.entries = {entry for entry in entries if entry in self.instructions and entry not in self.dispatchers}
         self.bodies = {entry: self.walk(entry) for entry in sorted(self.entries)}
         self.split_shared_code()
-        self.names = {entry: analysis.labels.get(entry) or f"sub_{entry:05X}" for entry in sorted(self.entries)}
+        self.names = {entry: NAME_PREFIX + (analysis.labels.get(entry) or f"sub_{entry:05X}") for entry in sorted(self.entries)}
         self.leaders = self.find_leaders()
 
     def read_directives(self, path):
         """symbols.txt's lines on the stack as the C has it: stack_value, task_catch, task_exit, unbalanced,
         runtime (see symbols.txt)."""
         self.stack_values, self.task_catches, self.task_exits, self.unbalanced, self.runtime = {}, {}, set(), {}, {}
+        self.dispatchers, self.tables = set(), {}
 
         def at(text):
             cs, ip = (int(part, 16) for part in text.split(":"))
@@ -140,8 +185,44 @@ class Program:
                 self.unbalanced[at(fields[1])] = int(fields[2])
             elif kind == "runtime" and len(fields) == 3:
                 self.runtime[at(fields[1])] = fields[2]
-            elif kind in ("stack_value", "task_catch", "task_exit", "unbalanced", "runtime"):
+            elif kind == "dispatcher" and len(fields) == 2:
+                self.dispatchers.add(at(fields[1]))
+            elif kind == "table" and len(fields) >= 3:
+                self.tables[at(fields[1])] = int(fields[2])
+            elif kind in ("stack_value", "task_catch", "task_exit", "unbalanced", "runtime", "dispatcher"):
                 raise SystemExit(f"{Path(path).name}:{number}: {line.strip()}: see the line's form above it")
+
+    def table_entries(self, address, count):
+        """The entries of a table line: COUNT words at the address, offsets in its segment (that of the
+        dispatcher's code: the tables are where it reads them, PS:[BW])."""
+        image = self.analysis.image
+        segment = 0
+        for dispatcher in self.dispatchers:
+            segment = self.instructions[dispatcher].cs
+        return [linear(segment, image[address + 2 * n] | image[address + 2 * n + 1] << 8) for n in range(count)]
+
+    def dispatched(self, address):
+        """For a call of a dispatcher or a jump to it: (the dispatcher, the table's address the instruction
+        before it set DW to); None for any other instruction."""
+        instruction = self.instructions[address]
+        exit = self.lifted(address).exit
+        if not self.dispatchers or exit.kind not in ("call", "jump") or not isinstance(exit.ip, ir.Const) \
+                or not (exit.ps is None or isinstance(exit.ps, ir.Const)):
+            return None
+        cs = exit.ps.value if exit.ps is not None else instruction.cs
+        target = linear(cs, exit.ip.value)
+        if target not in self.dispatchers:
+            return None
+        before = [other for other in self.instructions.values()
+                  if other.cs == instruction.cs and other.next_ip == instruction.ip]
+        sets = [statement.value.value for other in before for statement in self.lifted(other.address).statements
+                if isinstance(statement, ir.SetReg) and statement.index == v33.DW and isinstance(statement.value, ir.Const)]
+        if len(sets) != 1:
+            raise Unsupported(f"{instruction.cs:04X}:{instruction.ip:04X}: the dispatcher without a table in DW")
+        table = linear(cs, sets[0])
+        if table not in self.dispatch_tables:
+            raise Unsupported(f"{instruction.cs:04X}:{instruction.ip:04X}: no table line at {table:05X}")
+        return target, table
 
     def sets_stack(self, address):
         """True for an instruction that sets SP to a constant (mov sp, 4000h; xor sp, sp)."""
@@ -154,7 +235,7 @@ class Program:
 
     def lifted(self, address):
         if address not in self._lifted:
-            self._lifted[address] = v33.lift(self.instructions[address], prefix=f"t{address:05X}_")
+            self._lifted[address] = v33.lift(self.instructions[address], prefix=f"t{address:05X}_", chip=CHIP)
         return self._lifted[address]
 
     def vector_handler(self, vector):
@@ -170,6 +251,8 @@ class Program:
         if address in self.task_catches:
             return [self.task_catches[address]]
         if address in self.task_exits:
+            return []
+        if self.dispatched(address) is not None:
             return []
         if exit.kind in ("branch", "jump"):
             if isinstance(exit.ip, ir.Const) and (exit.ps is None or isinstance(exit.ps, ir.Const)):
@@ -267,7 +350,7 @@ class Program:
         """Where blocks start, the same in every function and for the reference's block timing: the entries,
         every target, the instruction after one that does not simply go on (a branch, a call, a REP
         instruction...)."""
-        found = set(self.entries)
+        found = set(self.entries) | self.dispatchers
         for address in self.instructions:
             lifted = self.lifted(address)
             found |= set(self.targets(address))
@@ -343,14 +426,14 @@ class Rewriter:
                 return ir.const(WORK_SEGMENT, 16)
             if isinstance(part, ir.Flag) and part.name == "i":
                 return ir.op(INTERRUPTS_ENABLED, (), 1)
-            if isinstance(part, ir.Flag) and part.name == "t":
-                return ir.const(0, 1)
+            if isinstance(part, ir.Flag) and part.name in CONSTANT_FLAGS:
+                return ir.const(CONSTANT_FLAGS[part.name], 1)
             if isinstance(part, ir.Temp) and part.name in getattr(self, "constants", {}):
                 return self.constants[part.name]
             return fold(part)
         return ir.rebuild(node, change)
 
-    def statements(self, statements, all_cycles=False):
+    def statements(self, statements, all_cycles=False, branch=None):
         """'all_cycles': a REP instruction's pass, whose time the C counts each time round (v33_cycles), as the
         runtime has no other way to know how many passes ran."""
         out = []
@@ -361,11 +444,13 @@ class Rewriter:
                 if isinstance(value, ir.Const):
                     self.constants[statement.temp.name] = value
             if isinstance(statement, ir.Effect) and statement.name == "clk":
+                if branch is not None and branch_time(statement.args[0], branch):
+                    continue    # (the runtime's: BRANCH_TIMES)
                 if all_cycles or (not isinstance(statement.args[0], ir.Const)
                                   and not self.parity_only(statement.args[0])):
                     out.append(ir.Effect(CYCLES, (self.expression(statement.args[0]),)))
                 continue
-            if isinstance(statement, ir.SetFlag) and statement.name in ("i", "t"):
+            if isinstance(statement, ir.SetFlag) and (statement.name == "i" or statement.name in CONSTANT_FLAGS):
                 if statement.name == "i":
                     out.append(ir.Effect(INTERRUPTS, (self.expression(statement.value),)))
                 continue
@@ -393,6 +478,12 @@ class Rewriter:
             and value.args[0].name == "trunc" and value.args[0].bits == 1 and mentions(value.args[0], v33.SP)
 
 
+def branch_time(value, condition):
+    """True for a conditional branch's time the runtime counts: (condition ? taken : not taken), constants."""
+    return BRANCH_TIMES and isinstance(value, ir.Op) and value.name == "select" and value.args[0] == condition \
+        and isinstance(value.args[1], ir.Const) and isinstance(value.args[2], ir.Const)
+
+
 def is_stack_store(statement):
     return isinstance(statement, ir.Store) and mentions(statement.address, v33.SP) \
         and not isinstance(statement.address, ir.Const)
@@ -409,8 +500,27 @@ class Builder:
         self.leaders = program.leaders
 
     def sets_ss(self, body):
+        """True where the function sets SS; in the sound program, to something but the sound RAM's segment (its
+        reset sets it with `mov dw,0A000h; mov ss,dw`, which a command's handler runs into after the reset has
+        set it: SS stays constant there; the reset reads no SS-relative memory before it)."""
         return any(isinstance(statement, ir.SetReg) and statement.index == v33.SS
+                   and not (PREFIX == "sound" and self.work_segment(address, statement.value))
                    for address in body for statement in self.program.lifted(address).statements)
+
+    def work_segment(self, address, value):
+        """True for a value that is the work RAM's segment: a constant, or a register the instruction before
+        sets to it."""
+        if isinstance(value, ir.Const):
+            return value.value == WORK_SEGMENT
+        if not isinstance(value, ir.Reg) or value.bits != 16:
+            return False
+        instruction = self.program.instructions[address]
+        before = [other for other in self.program.instructions.values()
+                  if other.cs == instruction.cs and other.next_ip == instruction.ip]
+        return len(before) == 1 and any(
+            isinstance(statement, ir.SetReg) and statement.index == value.index
+            and isinstance(statement.value, ir.Const) and statement.value.value == WORK_SEGMENT
+            for statement in self.program.lifted(before[0].address).statements)
 
     def build(self, entry):
         program = self.program
@@ -503,7 +613,10 @@ class Builder:
             block.statements.append(ir.Effect(TASK_EXIT, (ir.const(following, 32),)))
             block.end = ir.Return()
             return
-        statements = rewriter.statements(lifted.statements, all_cycles=lifted.repeat is not None)
+        branch = None
+        if exit.kind == "branch" and program.targets(address) != [following]:
+            branch = exit.condition    # (its time the runtime's, BRANCH_TIMES: but where it goes on either way)
+        statements = rewriter.statements(lifted.statements, all_cycles=lifted.repeat is not None, branch=branch)
         # SP set to a constant (the boot's stacks): it starts its function (Program.sets_stack), whose slots are
         # counted from there; the C keeps no V33 stack, so the value goes
         statements = [statement for statement in statements if not (
@@ -516,6 +629,9 @@ class Builder:
             self.repeat(block, instruction, lifted, rewriter, statements, following)
             return
         kind = exit.kind
+        if program.dispatched(address) is not None:
+            self.dispatch(block, instruction, statements, following)
+            return
         if kind == "next":
             block.statements += statements
             return
@@ -585,6 +701,35 @@ class Builder:
                 block.end = ir.Branch(rewriter.expression(exit.condition), label, following)
             return
         raise Unsupported(f"{instruction.cs:04X}:{instruction.ip:04X}: {instruction.text}: exit {kind}")
+
+    def dispatch(self, block, instruction, statements, following):
+        """A call of the dispatcher (or a jump to it: a call, then the return): the call's own statements but its
+        push, the dispatcher's block (Effect BLOCK at its address: its time) with its instructions' statements but
+        the last one's, the jump through the table, which is a call of one of the table's entries."""
+        program = self.program
+        dispatcher, table = program.dispatched(instruction.address)
+        kind = program.lifted(instruction.address).exit.kind
+        block.statements += [statement for statement in statements if not self.call_push(statement)]
+        start = ir.Effect(BLOCK, (ir.const(dispatcher, 32),))
+        block.statements.append(start)
+        address = dispatcher
+        while True:
+            lifted = program.lifted(address)
+            inner = program.instructions[address]
+            rewriter = Rewriter(inner.cs, self.rewriter_ss)
+            if lifted.exit.kind == "next":
+                block.statements += rewriter.statements(lifted.statements)
+                address = linear(inner.cs, inner.next_ip)
+                continue
+            if lifted.exit.kind != "jump" or lifted.exit.ps is not None or isinstance(lifted.exit.ip, ir.Const):
+                raise Unsupported(f"the dispatcher at {dispatcher:05X} does not end with a jump through a register")
+            block.statements += rewriter.statements(lifted.statements)
+            choices = tuple(dict.fromkeys(program.dispatch_tables[table]))
+            call = ir.Call(address=self.far_address(rewriter, ir.const(inner.cs, 16), lifted.exit.ip),
+                           choices=choices, return_address=following)
+            block.statements.append(call)
+            break
+        block.end = ir.Goto(following) if kind == "call" else ir.Return()
 
     @staticmethod
     def far_address(rewriter, segment, offset):

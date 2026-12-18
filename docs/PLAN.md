@@ -98,7 +98,22 @@ the game.
      sixth column: the sound RAM and every write to the sound chips). The check found where MAME charges cycles
      against the other devices: a segment prefix's before the instruction, and before the write-back for the
      ALU and shift instructions on memory (80-83, C0/C1, D0-D3, the bit instructions)
-   - to do: names and types; the coroutine on iOS (no ucontext there); the sound program decompiled
+   - **the sound program decompiled** (`decompile.py --chip v35`, into `build/src/sound` for now): 114 functions in
+     C, no goto, on its runtime (`runtime/include/v35/program.h`, `runtime/src/v35/program.c`: the V35's own page and
+     interrupt controller, `runtime/src/v35/cpu.c`'s, its priorities and FINT, `sound_fint()`; the time of its
+     blocks from `build/generated/v35_timing.c`, a conditional branch's, taken or not, the runtime's by the block
+     that comes next). Its dispatcher (0040:0082, `dispatcher` in `sound_symbols.txt`) is its callers': each call
+     with its table in DW is the dispatcher's block and a call of one of that table's entries, so each function
+     takes only what it reads. Checked on the board (`build/m92ref_sc`, MAME's V33) against the translated sound
+     program's block timing (`m92ref_s --sound-timing blocks`): the same on every frame of the attract mode
+     (4000), a game (5000) and the service mode (1200), the board's state and the sound side's (the hashes' 7th
+     column: the writes to the sound chips and the sound RAM but the stack, 0xA0F00-0xA103F). The check found
+     that the reference's block timing let an instruction's own cycles before its write (a segment prefix's)
+     move the write: the instructions of a block now count their cycles aside, the board sees the block's start
+     (the main program's figures above are unchanged by it). Against MAME's own timing the sound's block timing
+     leaves the main program's state the same on every frame but one, and the sound's state on every frame of
+     the service mode, the attract mode's but 7, and the game's up to frame 1386
+   - to do: names and types; the coroutine on iOS (no ucontext there)
 6. **The board runtime** in C (`runtime/`): the M92 video (tilemaps, sprites, priorities), the GA20, the YM2151
    (ymfm), the interrupt controller, the inputs
 7. **The assets**: graphics and samples out of the ROM set on the device (`extract`), never in the repository

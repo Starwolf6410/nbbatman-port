@@ -246,8 +246,9 @@ def main():
         write_instruction(writer, v33.lift(instruction, prefix="t", chip=chip))
         entries.append(instruction)
     entries.sort(key=lambda i: (i.cs, i.ip))
-    # (the block timing's flags: the main program's; the sound program's come with its decompiled C)
-    flags = block_flags(analysis, sites) if args.chip == "v33" else {}
+    # (the block timing's flags: where the decompiled C's blocks start and end, tools/v33/function.py)
+    functions.use(args.chip)
+    flags = block_flags(analysis, sites)
     writer.lines.append(f"static const struct {{ uint32_t key; {PREFIX}_instruction run; int flags; }} "
                         "instructions[] = {")
     for instruction in entries:

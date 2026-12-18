@@ -5,6 +5,11 @@
 ; the dispatcher at 0040:0082 (`call`ed or jumped to with DW = a table, AL = its index) and its tables, each
 ; as long as its callers' mask of AL allows
 code 0040:0082 dispatch
+; ---- the decompiled C (tools/v33/function.py) ----
+;   dispatcher CS:IP               a dispatcher (as 0040:0082): each call or jump to it, after a `mov dw,TABLE`,
+;                                  becomes its instructions and a call of one of the table's entries (the table
+;                                  line at TABLE): a jump to it is a call and a return
+dispatcher 0040:0082
 table 0040:0A51 16 command_a51
 table 0040:0AF5 16 command_af5
 table 0040:100F 8 case_100f

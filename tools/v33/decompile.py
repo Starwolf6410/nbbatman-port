@@ -2,7 +2,9 @@
 Name:        decompile.py
 Description: decompiles the main program (the V33's) into readable C, one C function per original function
 
-Usage: python tools/v33/decompile.py [ROM set] [--check] [--out DIR] [--timing FILE]
+Usage: python tools/v33/decompile.py [ROM set] [--chip v33|v35] [--check] [--out DIR] [--timing FILE]
+  --chip      v33, the main program (the default), or v35, the sound program: its C into build/src/sound (sound.h,
+              sound_NN.c, handlers.c), its time into build/generated/v35_timing.c
   --check     build every function's IR (tools/v33/function.py), run the core's stack pass, data flow and
               signatures over the program, and report what does not go through, without writing anything
   --out       where to write the C: game.h, main_NN.c, handlers.c (build/src by default)
@@ -10,7 +12,7 @@ Usage: python tools/v33/decompile.py [ROM set] [--check] [--out DIR] [--timing F
               ROM's, never committed)
 
 The program goes through the decompiler of the shared core (tools/core/decompiler) with the V33's profile
-(PROFILE): its registers as the passes keep them (AW CW DW BW BP IX IY and the data segments DS1 DS0: SP is the
+(profile()): its registers as the passes keep them (AW CW DW BW BP IX IY and the data segments DS1 DS0: SP is the
 stack's, PS the function's own segment, SS the work RAM's), its flags but I and T (the runtime's), and the effects
 where interrupts may run (v33_block, where every block starts, and v33_repeat, where a REP instruction's pass
 does). DS0, the current task's segment, is a global variable (signatures.CONTEXT).
@@ -52,29 +54,46 @@ from v60 import ir  # noqa: E402
 _spec = importlib.util.spec_from_file_location("nbb_disassemble", TOOLS / "disassemble.py")
 disassemble = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(disassemble)
+# (the sound program's analysis imports the game's disassemble too, not the core's)
+_core_disassemble, sys.modules["disassemble"] = sys.modules.get("disassemble"), disassemble
+import disassemble_sound  # noqa: E402
+sys.modules["disassemble"] = _core_disassemble
 
 ROOT = TOOLS.parent
 KEPT = (v33.AW, v33.CW, v33.DW, v33.BW, v33.BP, v33.IX, v33.IY, v33.DS1, v33.SS, v33.DS0)
-PROFILE = cpu.Profile(
-    name="v33",
-    registers=KEPT,
-    sp=v33.SP,
-    address_bits=16,
-    flags=("cy", "p", "ac", "z", "s", "ov", "d"),
-    return_address_bytes=2,
-    interrupt_effects=(functions.BLOCK, functions.REPEAT),
-    result_register=None,
-    register_bits={index: 16 for index in KEPT},
-    register_names={index: v33.REGISTER_NAMES[index] for index in range(12)},
-    flag_names={"cy": "carry", "p": "parity", "ac": "aux_carry", "z": "zero", "s": "negative", "ov": "overflow",
-                "d": "direction"},
-    variable_names={index: v33.REGISTER_NAMES[index] for index in KEPT},
-    invalid_jump="invalid_jump",
-)
+CHIP = "v33"
 
 
-def configure():
-    cpu.use(PROFILE)
+def profile():
+    """The profile of the program the frontend works on (function.use): the V35's effects are its own; its
+    context register, DS0, is sound_ds0 in the C (the main program's is ds0)."""
+    variable_names = {index: v33.REGISTER_NAMES[index] for index in KEPT}
+    if CHIP == "v35":
+        variable_names[v33.DS0] = "sound_ds0"
+    return cpu.Profile(
+        name=CHIP,
+        registers=KEPT,
+        sp=v33.SP,
+        address_bits=16,
+        flags=("cy", "p", "ac", "z", "s", "ov", "d"),
+        return_address_bytes=2,
+        interrupt_effects=(functions.BLOCK, functions.REPEAT),
+        result_register=None,
+        register_bits={index: 16 for index in KEPT},
+        register_names={index: v33.REGISTER_NAMES[index] for index in range(12)},
+        flag_names={"cy": "carry", "p": "parity", "ac": "aux_carry", "z": "zero", "s": "negative", "ov": "overflow",
+                    "d": "direction"},
+        variable_names=variable_names,
+        invalid_jump="invalid_jump",
+    )
+
+
+def configure(chip="v33"):
+    global CHIP
+    CHIP = chip
+    functions.use(chip)
+    v33_emit.use(functions.PREFIX)
+    cpu.use(profile())
     dataflow.HANDLER_SLOTS = (None,)
     signatures.CONTEXT = (v33.DS0,)    # the current task's segment: a task's exit leaves it for the scheduler
     signatures.SCRATCH_CONTEXT = {}
@@ -89,7 +108,7 @@ class Analysis:
 
 
 def load_program(source):
-    analysis, sites = disassemble.analyze(source)
+    analysis, sites = (disassemble_sound if CHIP == "v35" else disassemble).analyze(source)
     return functions.Program(analysis, sites)
 
 
@@ -171,21 +190,24 @@ def check(program):
 
 CREATED = "18-12-2026"
 NAMES = ROOT / "names.txt"    # the C's names (the core's var, table, struct and field lines), once there are some
+SOUND_NAMES = ROOT / "sound_names.txt"
 
 
 def file_header(name, description):
+    program = "the sound program (the V35's)" if CHIP == "v35" else "the main program (the V33's)"
     return ("/**\n"
             f" *    Name:        {name}\n"
             f" *    Description: {description}\n"
             f" *    Created:     {CREATED}\n"
             f" *    Modified:    {time.strftime('%d-%m-%Y')}\n"
             " *\n"
-            " *    Ninja Baseball Bat Man: the main program (the V33's) decompiled into C by tools/v33/decompile.py.\n"
+            f" *    Ninja Baseball Bat Man: {program} decompiled into C by tools/v33/decompile.py.\n"
             " */\n")
 
 
 def load_names():
-    path = NAMES if NAMES.exists() else ROOT / "build" / "decompile" / "names.txt"
+    names = SOUND_NAMES if CHIP == "v35" else NAMES
+    path = names if names.exists() else ROOT / "build" / "decompile" / names.name
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("")
@@ -240,6 +262,8 @@ def write_c(program, out_dir):
     always = {entry: set(summary.always) for entry, summary in flow.summaries.items()}
     emitter = v33_emit.V33Emitter(built, found, names, named, always, pointers.Layouts(accesses, known),
                                   signatures.CONTEXT)
+    if CHIP == "v35":
+        emitter.register_names = {v33.DS0: "sound_ds0"}
     emitter.writes = {entry: set(summary.writes) for entry, summary in flow.summaries.items()}
     emitter.param_pointers = {}
     emitter.flow = flow
@@ -271,18 +295,22 @@ def write_c(program, out_dir):
 
     out_dir.mkdir(parents=True, exist_ok=True)
     entries = sorted(built)
-    files = source_files(names_path, entries, lambda entry: entry, "main_{number:02}",
-                         "the main program's functions, part {number:02} (in the order of their addresses)")
+    sound = CHIP == "v35"
+    part, what, header_name = ("sound_{number:02}", "the sound program", "sound.h") if sound else \
+        ("main_{number:02}", "the main program", "game.h")
+    files = source_files(names_path, entries, lambda entry: entry, part,
+                         what + "'s functions, part {number:02} (in the order of their addresses)")
     prototypes = grouped_prototypes(files, emitter.prototype)
     emitter.layouts.drop_unread(texts.values())
-    header = (file_header("game.h", "the main program's variables, structures and functions")
-              + "#ifndef NBBATMAN_GAME_H\n#define NBBATMAN_GAME_H\n\n#include \"v33/program.h\"\n\n"
-              + "\n".join(named.declarations()) + "\n\n/* the main program's structures */\n"
+    guard = "NBBATMAN_SOUND_H" if sound else "NBBATMAN_GAME_H"
+    header = (file_header(header_name, what + "'s variables, structures and functions")
+              + f"#ifndef {guard}\n#define {guard}\n\n#include \"{CHIP}/program.h\"\n\n"
+              + "\n".join(named.declarations()) + f"\n\n/* {what}'s structures */\n"
               + "\n".join(emitter.layouts.declarations()) + "\n\n"
               + "\n".join(prototypes) + "\n\n#endif\n")
-    (out_dir / "game.h").write_text(header, encoding="ascii")
-    write_sources(out_dir, files, texts, "game.h", header=file_header)
-    write_handlers(program, out_dir / "handlers.c", header)
+    (out_dir / header_name).write_text(header, encoding="ascii")
+    write_sources(out_dir, files, texts, header_name, header=file_header, keep=() if sound else ("sound",))
+    write_handlers(program, out_dir / "handlers.c", header, header_name)
     left = sum(len(block.statements) for function in built.values() for block in function.blocks.values())
     gotos = sum(text.count("goto ") for text in texts.values())
     print(f"functions:  {len(entries)} in {out_dir}")
@@ -292,21 +320,22 @@ def write_c(program, out_dir):
     return 0
 
 
-def write_handlers(program, path, header):
+def write_handlers(program, path, header, header_name="game.h"):
     """handlers.c: the interrupt handlers by their address (the runtime calls them where it takes an
     interrupt), and the program's start (the reset's jump at 0xFFFF0 goes to it)."""
-    resets = [entry for entry, name in program.names.items() if name == "reset"]
+    resets = [entry for entry, name in program.names.items() if name == functions.NAME_PREFIX + "reset"]
     if len(resets) != 1:
         raise SystemExit("write_handlers: no single function named reset")
     lines = [file_header("handlers.c", "the interrupt handlers by their address, and the program's start"),
-             '#include "game.h"', "", "v33_handler v33_program_handler(uint32_t address)", "{",
+             f'#include "{header_name}"', "", f"{functions.PREFIX}_handler {functions.PREFIX}_program_handler(uint32_t address)",
+             "{",
              "\tswitch (address) {"]
     for entry in sorted(program.handlers):
         # (the handlers of vectors the game never raises that are code it calls too, the boot's: not a handler)
         if entry in program.runtime or f"void {program.names[entry]}(void);" not in header:
             continue
         lines += [f"\tcase 0x{entry:05X}u:", f"\t\treturn {program.names[entry]};"]
-    lines += ["\tdefault:", "\t\treturn NULL;", "\t}", "}", "", "void v33_program_main(void)", "{",
+    lines += ["\tdefault:", "\t\treturn NULL;", "\t}", "}", "", f"void {functions.PREFIX}_program_main(void)", "{",
               f"\t{program.names[resets[0]]}();", "}", ""]
     path.write_text("\n".join(lines), encoding="ascii")
 
@@ -320,12 +349,21 @@ def write_timing(program, path):
     for address in sorted(program.instructions):
         instruction = program.instructions[address]
         lifted = program.lifted(address)
-        cycles, flags = 0, 0
+        cycles, flags, taken, target = 0, 0, 0, 0
+        following = functions.linear(instruction.cs, instruction.next_ip)
+        branch = lifted.exit.condition if lifted.exit.kind == "branch" else None
         for statement in lifted.statements:
             if isinstance(statement, ir.Effect) and statement.name == "clk":
                 value = statement.args[0]
                 if lifted.repeat is not None:
                     flags |= 8
+                elif branch is not None and functions.branch_time(value, branch) \
+                        and program.targets(address) != [following]:
+                    # (taken or not: the runtime's, by the block that comes next)
+                    (target,) = program.targets(address)
+                    cycles += value.args[2].value
+                    taken = value.args[1].value - value.args[2].value
+                    flags |= 64
                 elif isinstance(value, ir.Const):
                     cycles += value.value
                 elif functions.Rewriter.parity_only(value):
@@ -338,8 +376,9 @@ def write_timing(program, path):
         if lifted.empties_queue:
             flags |= 2
         if lifted.exit.kind == "interrupt" and lifted.exit.condition is None:
-            # BRK: the entry's i_pushf (CLK 3) and its emptied queue (the C calls the handler)
-            cycles += 3
+            # BRK: the entry's i_pushf (CLK 3 on the V33, 8 on the V35) and its emptied queue (the C calls the
+            # handler)
+            cycles += functions.CHIP.pushf
             flags |= 2
         if lifted.holds_interrupts:
             flags |= 4
@@ -347,13 +386,18 @@ def write_timing(program, path):
             flags |= 16
         if address in program.leaders:
             flags |= 32
-        following = functions.linear(instruction.cs, instruction.next_ip)
         resumed = lifted.repeat.resumed if lifted.repeat is not None else 0
-        rows.append(f"\t{{0x{address:05X}u, 0x{following:05X}u, {instruction.length}, {cycles}, {flags}, {resumed}}},")
-    lines = ["/* The time of the main program's instructions, from the ROM set by tools/v33/decompile.py.",
-             "   Never to be committed or distributed. */", '#include "v33/program.h"', "",
-             "const struct v33_time v33_times[] = {"] + rows + [
-             "};", "const size_t v33_time_count = sizeof(v33_times) / sizeof(v33_times[0]);", ""]
+        if functions.BRANCH_TIMES:
+            rows.append(f"\t{{0x{address:05X}u, 0x{following:05X}u, 0x{target:05X}u, {instruction.length}, {cycles}, "
+                        f"{flags}, {resumed}, {taken}}},")
+        else:
+            rows.append(f"\t{{0x{address:05X}u, 0x{following:05X}u, {instruction.length}, {cycles}, {flags}, {resumed}}},")
+    what = "sound" if CHIP == "v35" else "main"
+    prefix = functions.PREFIX
+    lines = [f"/* The time of the {what} program's instructions, from the ROM set by tools/v33/decompile.py.",
+             "   Never to be committed or distributed. */", f'#include "{CHIP}/program.h"', "",
+             f"const struct {prefix}_time {prefix}_times[] = {{"] + rows + [
+             "};", f"const size_t {prefix}_time_count = sizeof({prefix}_times) / sizeof({prefix}_times[0]);", ""]
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines), encoding="ascii")
 
@@ -361,11 +405,14 @@ def write_timing(program, path):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("source", nargs="?", default=str(ROOT / "rom"))
+    parser.add_argument("--chip", choices=("v33", "v35"), default="v33")
     parser.add_argument("--check", action="store_true")
-    parser.add_argument("--out", default=str(ROOT / "build" / "src"))
-    parser.add_argument("--timing", default=str(ROOT / "build" / "generated" / "v33_timing.c"))
+    parser.add_argument("--out")
+    parser.add_argument("--timing")
     args = parser.parse_args()
-    configure()
+    configure(args.chip)
+    args.out = args.out or str(ROOT / "build" / "src" / ("sound" if args.chip == "v35" else ""))
+    args.timing = args.timing or str(ROOT / "build" / "generated" / f"{args.chip}_timing.c")
     program = load_program(args.source)
     write_timing(program, Path(args.timing))
     if args.check:

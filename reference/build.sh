@@ -42,11 +42,12 @@ if [ -f build/generated/v35_program.c ]; then
 	$CXX -std=c++20 -O2 -Wall -Wextra -Wno-unused-parameter -DNBB_SOUND_TRANSLATED -c -Ireference/stub_nec \
 		-Ireference/mame/nec -Ireference/mame/ymfm -Iruntime/include reference/m92ref.cpp -o build/m92ref_s.o
 	$CC -std=c11 -O2 -Wall -Wextra -c -Iruntime/include runtime/src/v35/cpu.c -o build/v35_cpu.o
+	$CC -std=c11 -O2 -Wall -Wextra -c -Iruntime/include runtime/src/v35/execute.c -o build/v35_execute.o
 	$CC -std=c11 -O2 -Wall -Wextra -c -Iruntime/include runtime/src/v33/helpers.c -o build/v33_helpers.o
 	if [ ! build/v35_program.o -nt build/generated/v35_program.c ]; then
 		$CC -std=c11 -O1 -c -Iruntime/include build/generated/v35_program.c -o build/v35_program.o
 	fi
-	$CXX build/m92ref_s.o $(ls build/nec/*.o | grep -v m92ref.o) build/v35_cpu.o build/v33_helpers.o build/v35_program.o \
+	$CXX build/m92ref_s.o $(ls build/nec/*.o | grep -v m92ref.o) build/v35_cpu.o build/v35_execute.o build/v33_helpers.o build/v35_program.o \
 		-o build/m92ref_s
 	echo "built build/m92ref_s"
 fi
@@ -61,5 +62,18 @@ if [ -f "$SOURCE/game.h" ] && [ -f build/generated/v33_timing.c ]; then
 	done
 	$CXX build/m92ref_c.o $(ls build/nec/*.o | grep -v m92ref.o) build/decompiled/*.o -o build/m92ref_c
 	echo "built build/m92ref_c"
+fi
+if [ -f "$SOURCE/sound/sound.h" ] && [ -f build/generated/v35_timing.c ]; then
+	# the board with the decompiled sound program (tools/v33/decompile.py --chip v35: $SOURCE/sound, and the
+	# timing of its blocks), MAME's V33
+	mkdir -p build/decompiled_sound
+	$CXX -std=c++20 -O2 -Wall -Wextra -Wno-unused-parameter -DNBB_SOUND_DECOMPILED -c -Ireference/stub_nec \
+		-Ireference/mame/nec -Ireference/mame/ymfm -Iruntime/include reference/m92ref.cpp -o build/m92ref_sc.o
+	for f in runtime/src/v35/program.c runtime/src/v35/cpu.c runtime/src/v33/helpers.c build/generated/v35_timing.c \
+			"$SOURCE"/sound/*.c; do
+		$CC -std=c11 -O2 -Wall -DSOUND_TRACE -c -Iruntime/include -I"$SOURCE/sound" "$f" -o build/decompiled_sound/$(basename "$f" .c).o
+	done
+	$CXX build/m92ref_sc.o $(ls build/nec/*.o | grep -v m92ref.o) build/decompiled_sound/*.o -o build/m92ref_sc
+	echo "built build/m92ref_sc"
 fi
 echo "built build/m92ref, build/oracle_v33 and build/lift_oracle"

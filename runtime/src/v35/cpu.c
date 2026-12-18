@@ -1,8 +1,9 @@
 /*
  * Name:        cpu.c
- * Description: the NEC V35 for the translated sound program (v35/cpu.h): MAME's execute loop, interrupt controller,
- *              prefetch queue and own page (src/devices/cpu/nec/v25.cpp and v25sfr.cpp, the paths this program
- *              takes), the buses, and the helpers the lift's IR calls
+ * Description: the NEC V35 for the sound program (v35/cpu.h): MAME's interrupt controller and own page
+ *              (src/devices/cpu/nec/v25.cpp and v25sfr.cpp, the paths this program takes), the buses, the reset,
+ *              and the helpers the lift's IR calls; the translated program's execute loop is execute.c's, the
+ *              decompiled program's runtime (program.c) has its own
  *
  * license:BSD-3-Clause
  * copyright-holders: Bryan McPhail, Alex W. Jackson (MAME's V25/V35 core, which this follows)
@@ -11,7 +12,7 @@
 
 #include <stddef.h>
 
-enum { PREFETCH_SIZE = 6, PREFETCH_CYCLES = 2, BANK = 7 };
+enum { BANK = 7 };
 
 /* the registers' words in a bank of the internal RAM (MAME's WREGS and SREGS, v25priv.ipp), by the lift's index */
 static const uint8_t REGISTER_OFFSET[12] = { 0x1e, 0x1c, 0x1a, 0x18, 0x16, 0x14, 0x12, 0x10, 0x0e, 0x0c, 0x0a, 0x08 };
@@ -232,9 +233,9 @@ static void enter(struct v35 *cpu, int vector, uint16_t return_ip)
 	cpu->prefetch_reset = 1;
 }
 
-void v35_interrupt(struct v35 *cpu, unsigned vector, uint16_t return_ip)
+void v35_interrupt(struct v35 *cpu, int vector, uint16_t return_ip)
 {
-	enter(cpu, (int)vector, return_ip);
+	enter(cpu, vector, return_ip);
 }
 
 void v35_halt(struct v35 *cpu)
@@ -289,9 +290,10 @@ void v35_set_intp_line(struct v35 *cpu, int n, int state)
 		cpu->pending_irq |= (uint32_t)V35_INTP0 << n;
 }
 
-/* external_int: NMI first; then by priority (0 the highest), each group's sources in order, none at or below a
-   level in service; the source taken is in service (ISPR) until FINT */
-static void external_interrupt(struct v35 *cpu)
+/* external_int's choice: NMI first; then by priority (0 the highest), each group's sources in order, none at or
+   below a level in service; the source taken is in service (ISPR) until FINT. The vector, -1 for INT (its vector
+   the host's acknowledge, after the PSW is pushed), -2 for none */
+int v35_select_interrupt(struct v35 *cpu)
 {
 	static const struct { uint32_t source; uint8_t vector; } GROUPS[5][3] = {
 		{ { V35_INTTU0, 28 }, { V35_INTTU1, 29 }, { V35_INTTU2, 30 } },
@@ -305,9 +307,8 @@ static void external_interrupt(struct v35 *cpu)
 	                         V35_INTST1 | V35_INTTB;
 	const uint32_t pending = cpu->pending_irq & cpu->unmasked_irq;
 	if (pending & V35_NMI_IRQ) {
-		enter(cpu, 2, cpu->ip);
 		cpu->pending_irq &= ~(uint32_t)V35_NMI_IRQ;
-		return;
+		return 2;
 	}
 	if (pending & sources) {
 		const uint8_t priorities[5] = { cpu->priority_inttu, cpu->priority_intd, cpu->priority_intp,
@@ -331,26 +332,26 @@ static void external_interrupt(struct v35 *cpu)
 				vector = 31;
 			}
 		}
-		if (source) {
-			level--;            /* (the loop's increment went past the level it found the source at) */
-			cpu->pending_irq &= ~source;
-			if (cpu->macro_service & source)
-				fail(cpu, "macro service (MAME's: unhandled)", source);
-			else {
-				cpu->irqs = vector;
-				cpu->ispr |= (uint8_t)(1 << level);
-				if (cpu->bankswitch_irq & source)
-					fail(cpu, "a register bank switch on an interrupt", source);
-				enter(cpu, vector, cpu->ip);
-			}
+		if (!source)
+			return -2;
+		level--;            /* (the loop's increment went past the level it found the source at) */
+		cpu->pending_irq &= ~source;
+		if (cpu->macro_service & source) {
+			fail(cpu, "macro service (MAME's: unhandled)", source);
+			return -2;
 		}
-		return;
+		cpu->irqs = vector;
+		cpu->ispr |= (uint8_t)(1 << level);
+		if (cpu->bankswitch_irq & source)
+			fail(cpu, "a register bank switch on an interrupt", source);
+		return vector;
 	}
 	if (pending & V35_INT_IRQ) {
-		enter(cpu, -1, cpu->ip);
 		cpu->irq_state = 0;
 		cpu->pending_irq &= ~(uint32_t)V35_INT_IRQ;
+		return -1;
 	}
+	return -2;
 }
 
 /* ---- the loop ---- */
@@ -385,65 +386,6 @@ void v35_reset(struct v35 *cpu)
 	cpu->prefetch_count = 0;
 	cpu->prefetch_reset = 1;
 	/* (the host's clock and time base as its reset leaves them: PCK 8, 2^20; only a write of PRC reports them) */
-}
-
-static void do_prefetch(struct v35 *cpu)
-{
-	while (cpu->prefetch_count < 0) {
-		cpu->prefetch_count++;
-		if (cpu->cur_cycles > PREFETCH_CYCLES)
-			cpu->cur_cycles -= PREFETCH_CYCLES;
-		else
-			*cpu->icount -= PREFETCH_CYCLES;
-	}
-	if (cpu->prefetch_reset) {
-		cpu->prefetch_count = 0;
-		cpu->prefetch_reset = 0;
-		return;
-	}
-	while (cpu->cur_cycles >= PREFETCH_CYCLES && cpu->prefetch_count < PREFETCH_SIZE) {
-		cpu->cur_cycles -= PREFETCH_CYCLES;
-		cpu->prefetch_count++;
-	}
-}
-
-static int run_one(struct v35 *cpu)
-{
-	if (cpu->bus.executing)
-		cpu->bus.executing(cpu->bus.host, ((uint32_t)cpu->r[V35_PS] << 4) + cpu->ip);
-	cpu->cur_cycles = 0;
-	const v35_instruction instruction = v35_program_find(cpu->r[V35_PS], cpu->ip);
-	if (instruction == NULL) {
-		cpu->bus.unknown(cpu->bus.host, cpu->r[V35_PS], cpu->ip);
-		*cpu->icount = 0;
-		return 0;
-	}
-	cpu->resuming = cpu->rep_pending;
-	cpu->rep_pending = 0;
-	instruction(cpu);
-	do_prefetch(cpu);
-	return 1;
-}
-
-void v35_execute(struct v35 *cpu)
-{
-	if (cpu->halted) {
-		*cpu->icount = 0;
-		return;
-	}
-	while (*cpu->icount > 0) {
-		cpu->prev_ip = cpu->ip;
-		if (cpu->no_interrupt == 0 && (cpu->pending_irq & cpu->unmasked_irq)) {
-			if (cpu->pending_irq & V35_NMI_IRQ)
-				external_interrupt(cpu);
-			else if (cpu->f[V35_I])
-				external_interrupt(cpu);
-		}
-		if (cpu->no_interrupt)
-			cpu->no_interrupt--;
-		if (!run_one(cpu))
-			return;
-	}
 }
 
 /* ---- the helpers ---- */

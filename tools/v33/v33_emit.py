@@ -10,6 +10,11 @@ An address the code works out (a data segment and an offset: (ds0 << 4) + bw) go
 v33_read16() and v33_write16() (runtime/include/v33/program.h). The effects of the lift and the frontend print as
 calls of that header: v33_block (where a block starts: the board's time and the interrupts), v33_cycles,
 v33_interrupts, the ports (port_out, port_in), the tasks' exit.
+
+The sound program (use("sound")) the same way on the V35's runtime (runtime/include/v35/program.h, its calls sound_):
+the sound RAM (0xA0000-0xA3FFF) its variables (SOUND_RAM8, SOUND_RAM16), the sound ROM (0x00000-0x1FFFF) its
+tables (SOUND_ROM8, SOUND_ROM16), the GA20 and the YM2151 the board's; FINT (the end of an interrupt's service,
+which the V35's own interrupt controller keeps) is sound_fint().
 """
 from decompiler import cprint
 from decompiler import emit
@@ -23,28 +28,42 @@ PROGRAM_ROM = (0x00000, 0xA0000)
 HARDWARE = [(0xA0000, 0xC0000, "bank"), (0xC0000, 0xD0000, "rom_mirror"), (0xD0000, 0xE0000, "video_ram"),
             (0xF8000, 0xF8800, "sprite_ram"), (0xF8800, 0xF9000, "palette_ram"), (0xF9000, 0xF9800, "dma"),
             (0xF9800, 0xFA000, "video_control")]
+# the sound CPU's (m92ref.cpp's sound_read and sound_write)
+SOUND_RAM = (0xA0000, 0xA4000)
+SOUND_ROM = (0x00000, 0x20000)
+SOUND_HARDWARE = [(0xA8000, 0xA8040, "ga20"), (0xA8040, 0xA8044, "ym2151"), (0xA8044, 0xA8048, "sound_latches")]
+PREFIX = "v33"
+
+
+def use(prefix):
+    """The program written: "v33", the main program, or "sound", the sound program (the V35's: its runtime's calls
+    are sound_)."""
+    global PREFIX
+    PREFIX = prefix
 
 
 def use_memory_map(names):
     """Makes the V33's memory the one decompiler/memory.py and decompiler/pointers.py work on."""
-    memory.WORK_RAM = WORK_RAM
-    memory.ROM_AREAS = (PROGRAM_ROM,)
+    sound = PREFIX == "sound"
+    ram, rom, hardware = (SOUND_RAM, SOUND_ROM, SOUND_HARDWARE) if sound else (WORK_RAM, PROGRAM_ROM, HARDWARE)
+    memory.WORK_RAM = ram
+    memory.ROM_AREAS = (rom,)
     memory.ADDRESS_MASK = 0xFFFFF
     memory.ADDRESS_DIGITS = 5
-    memory.RAM_MACRO, memory.ROM_MACRO = "RAM", "ROM"
-    memory.RAM_FUNCTION, memory.ROM_FUNCTION = "ram_at", "rom_at"
+    memory.RAM_MACRO, memory.ROM_MACRO = ("SOUND_RAM", "SOUND_ROM") if sound else ("RAM", "ROM")
+    memory.RAM_FUNCTION, memory.ROM_FUNCTION = ("sound_ram_at", "sound_rom_at") if sound else ("ram_at", "rom_at")
     memory.LOADED_TABLES = False
     memory.PAGED = False
     memory.PLAYER_FIELDS = None
     memory.CANONICAL = lambda address: address
     memory.ROM_NAMES_FROM = 0x00400    # the vectors are below
     memory.VARIABLES = None
-    memory.HARDWARE = list(HARDWARE)
+    memory.HARDWARE = list(hardware)
     memory.BUS_ONLY = []
     memory.BYTE_INDEXES = True
     memory.NAMED_BASES = {}
     memory.STATE = None
-    memory.STATE_MEMORY = "the work RAM"
+    memory.STATE_MEMORY = "the sound RAM" if sound else "the work RAM"
     for name in ("STATE_WALK_HANDED", "STATE_WALK_HELD", "STATE_PAGED_WALKS", "STATE_PAGE_STEPS", "STATE_HELD_MOVES",
                  "STATE_PARAM_CYCLES", "STATE_FILLS", "STATE_PAGE_SLOTS", "STATE_HOST_LINK_OFFSETS",
                  "STATE_HOST_ROM_LINKS", "STATE_ROM_MOVES", "STATE_BYTE_WALKS", "RESULT_HANDBACKS", "INDEX_SWITCHES",
@@ -59,9 +78,11 @@ def use_memory_map(names):
     memory.ROM_LINK_TABLES = frozenset()
     memory.STATE_BLOCKS = ()
     memory.NOTES = {
-        "variables": ["/* the work RAM's variables (0xE0000-0xEFFFF): RAM8/RAM16 of their addresses, read and written in place */"],
-        "scoped": ["/* the work RAM as some functions use it */"],
-        "tables": ["/* the program ROM's tables */"],
+        "variables": ["/* the sound RAM's variables (0xA0000-0xA3FFF): SOUND_RAM8/SOUND_RAM16 of their addresses, read and "
+                      "written in place */"] if sound else
+                     ["/* the work RAM's variables (0xE0000-0xEFFFF): RAM8/RAM16 of their addresses, read and written in place */"],
+        "scoped": [f"/* {memory.STATE_MEMORY} as some functions use it */"],
+        "tables": ["/* the sound ROM's tables */" if sound else "/* the program ROM's tables */"],
         "hardware": ["/* the board's registers */"],
         "board": ["/* the board's memories */"],
         "host": [],
@@ -73,11 +94,11 @@ def use_memory_map(names):
     pointers.CONTEXT_KINDS = {}
     pointers.OBJECT_REGISTERS = ()
     pointers.HANDLER_FIELD = None
-    pointers.WORK_RAM = WORK_RAM
+    pointers.WORK_RAM = ram
     pointers.ADDRESS_MASK = 0xFFFFF
     pointers.POINTER_BITS = 16
     pointers.PAGE_LINKS = False
-    pointers.ROM_DATA = (0x00400, PROGRAM_ROM[1])
+    pointers.ROM_DATA = (0x00400, rom[1])
     pointers.ARRAYS = {}
     pointers.INSTANCES = {}
     pointers.VARIABLE_BLOCKS = {}
@@ -86,14 +107,14 @@ def use_memory_map(names):
     pointers.NESTED = {}
     pointers.BELOW = {}
     pointers.OWN_REGISTERS = ()
-    pointers.STRUCT_FUNCTION = "ram_at"
+    pointers.STRUCT_FUNCTION = memory.RAM_FUNCTION
     pointers.ROM_STRUCTS = set(names.rom_structs)
     pointers.RUNS = set(names.rom_structs)
     pointers.ELEMENTS = dict(names.arrays)
     pointers.UNALIGNED = set(names.unaligned or ())
     pointers.RECORD_TABLES = dict(names.record_tables)
     pointers.FIELD_ARRAYS = {}
-    pointers.ROM_FUNCTION = "rom_at"
+    pointers.ROM_FUNCTION = memory.ROM_FUNCTION
     pointers.CONSTANTS = True
     pointers.PAGED = False
     pointers.PAGE_MOVES = False
@@ -106,7 +127,7 @@ class V33Names(emit.Names):
         if found is not None:
             return found
         # a computed address: over the board's bus
-        return f"v33_read{load.bits}({self.writer.exact(load.address)})", False
+        return f"{PREFIX}_read{load.bits}({self.writer.exact(load.address)})", False
 
 
 class V33Printer(emit.Printer):
@@ -118,10 +139,10 @@ class V33Printer(emit.Printer):
         """The lift's helpers as the runtime's functions (runtime/include/v33/program.h): the ports, the
         divisions and the shifts by a count as MAME's V33 does them, the interrupts' flag, the tasks' exit."""
         values = [self.exact(arg).text for arg in args]
-        if name == "v33_task_caught":
-            return cprint.Value("V33_TASK_CAUGHT()", cprint.PRIMARY, True, "int")
-        if name == "v33_interrupts_enabled":
-            return cprint.Value("v33_interrupts_enabled()", cprint.PRIMARY, True, "int")
+        if name == f"{PREFIX}_task_caught":
+            return cprint.Value(f"{PREFIX.upper()}_TASK_CAUGHT()", cprint.PRIMARY, True, "int")
+        if name == f"{PREFIX}_interrupts_enabled":
+            return cprint.Value(f"{PREFIX}_interrupts_enabled()", cprint.PRIMARY, True, "int")
         if name == "port_in":
             return cprint.Value(f"port_in{bits}({values[0]})", cprint.PRIMARY, True, "int")
         return cprint.Value(f"v33_{name}({', '.join(values)})", cprint.PRIMARY, True, "u32")
@@ -139,26 +160,24 @@ class V33Writer(emit.FunctionWriter):
                 return [self.assignment(target[0], statement, target[1])]
             if target is not None:
                 raise emit.EmitError(f"{self.function.name}: writes the program ROM")
-            return [f"v33_write{statement.bits}({self.exact(statement.address)}, "
+            return [f"{PREFIX}_write{statement.bits}({self.exact(statement.address)}, "
                     f"{self.stored(statement.value, statement.bits)});"]
         return super().statement(statement)
 
     def effect(self, statement):
         name, args = statement.name, statement.args
-        if name == "v33_block":
-            return [f"v33_block(0x{args[0].value:05X});"]
-        if name == "v33_cycles":
-            return [f"v33_cycles({self.exact(args[0])});"]
-        if name == "v33_interrupts":
-            return [f"v33_interrupts({self.exact(args[0])});"]
-        if name == "v33_repeat":
-            return [f"v33_repeat(0x{args[0].value:05X});"]
-        if name == "v33_task_exit":
-            return [f"v33_task_exit(0x{args[0].value:05X});"]
-        if name == "v33_runtime":
-            return [f"v33_runtime_function(0x{args[0].value:05X});"]
-        if name == "v33_halt":
-            return ["v33_halt();"]
+        if name.startswith(PREFIX + "_"):
+            what = name[len(PREFIX) + 1:]
+            if what in ("block", "repeat", "task_exit"):
+                return [f"{name}(0x{args[0].value:05X});"]
+            if what in ("cycles", "interrupts"):
+                return [f"{name}({self.exact(args[0])});"]
+            if what == "runtime":
+                return [f"{PREFIX}_runtime_function(0x{args[0].value:05X});"]
+            if what == "halt":
+                return [f"{name}();"]
+        if name == "fint" and PREFIX == "sound":
+            return ["sound_fint();"]
         if name == "port_out":
             port, value = args
             return [f"port_out{value.bits}({self.exact(port)}, {self.exact(value)});"]

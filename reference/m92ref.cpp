@@ -36,12 +36,15 @@
  *                           board's memory without the stacks' pages (the main loop's, 0xE3F00-0xE3FFF, and the
  *                           service mode's, which starts at SP 0: 0xEFF00-0xEFFFF), which is what the decompiled C
  *                           is compared on (it keeps no V33 stack); then the sound side: the V35's writes to its
- *                           chips (the GA20, the YM2151, the latches) so far, in order, and its RAM
+ *                           chips (the GA20, the YM2151, the latches) so far, in order, and its RAM; and those
+ *                           writes and its RAM without its stack (0xA0F00-0xA103F: SP starts at 0x1038), which the
+ *                           decompiled sound program is compared on
  *      --shot N FILE        a picture of frame N (PPM), as often as wanted
  *      --dump N FILE        the work RAM (0xe0000-0xeffff, little-endian words) at frame N, as often as wanted
  *      --sound-dump N FILE  the sound RAM (0xa0000-0xa3fff) at frame N, as often as wanted
  *    With M92REF_SOUND_TRACE=FILE in the environment, every V35 instruction (PS:IP, its cycles so far, its time)
- *    and every change of its INTP lines go to FILE: where the translated sound program and MAME's part, if they do.
+ *    and every change of its INTP lines go to FILE: where the translated sound program and MAME's part, if they do
+ *    (build/m92ref_sc writes each block the decompiled sound program starts).
  *      --coin N             a coin (slot 1) at frame N, as often as wanted
  *      --start N            player 1's start held at frame N for 6 frames, as often as wanted
  *      --hold N COUNT BITS  player 1 holds BITS (as runtime/include/m92/inputs.h) from frame N for COUNT frames
@@ -52,6 +55,7 @@
  *      --timing T           the V33's timing: instructions (MAME's), or blocks (m92ref_x only: the decompiled
  *                           C's, interrupts and the board's events between its blocks; runtime/include/v33/cpu.h).
  *                           build/m92ref_c always runs blocks
+ *      --sound-timing T     the V35's, the same way (blocks: m92ref_s only; build/m92ref_sc always runs blocks)
  *      --trail N            with --log: the V33's last N instructions (CS:IP SP DS0) after a core's note, when the
  *                           game's error handler starts (0000:04B2: a divide error, BRK 3) and at the end
  *
@@ -64,10 +68,13 @@
  *    Built with NBB_SOUND_TRANSLATED (build/m92ref_s, once tools/v33/translate.py --chip v35 has written
  *    build/generated/v35_program.c), the V35 is the translated sound program on the V35 runtime
  *    (runtime/src/v35/cpu.c) in place of MAME's core, the V33 MAME's: the same hashes, frame by frame.
+ *    Built with NBB_SOUND_DECOMPILED (build/m92ref_sc, once tools/v33/decompile.py --chip v35 has written the C
+ *    and build/generated/v35_timing.c), the V35 is the decompiled sound program on its runtime
+ *    (runtime/src/v35/program.c), which m92ref_s --sound-timing blocks checks frame by frame (the 7th column).
  */
 #include "emu.h"
 #include "nec.h"
-#ifdef NBB_SOUND_TRANSLATED
+#if defined(NBB_SOUND_TRANSLATED) || defined(NBB_SOUND_DECOMPILED)
 // (the V35 device's clock divider and time base timer, which the runtime's PRC sets as MAME's prc_w does)
 #define private public
 #include "v25.h"
@@ -687,6 +694,64 @@ protected:
 	}
 };
 using sound_cpu = translated_v35;
+#elif defined(NBB_SOUND_DECOMPILED)
+#include "v35/program.h"
+
+// MAME's V35 device running the decompiled sound program (src/sound/, tools/v33/decompile.py --chip v35) on its
+// runtime (runtime/src/v35/program.c): the blocks' time as m92ref_s --sound-timing blocks counts it
+class decompiled_v35 : public v35_device
+{
+public:
+	using v35_device::v35_device;
+
+	void attach_runtime(u8 *sound_ram, const u8 *rom, size_t rom_size)
+	{
+		v35_bus bus {};
+		bus.host = this;
+		bus.read8 = [](void *host, uint32_t a) { return static_cast<decompiled_v35 *>(host)->space(AS_PROGRAM).read_byte(a); };
+		bus.read16 = [](void *host, uint32_t a) { return static_cast<decompiled_v35 *>(host)->space(AS_PROGRAM).read_word(a); };
+		bus.write8 = [](void *host, uint32_t a, uint8_t v) { static_cast<decompiled_v35 *>(host)->space(AS_PROGRAM).write_byte(a, v); };
+		bus.write16 = [](void *host, uint32_t a, uint16_t v) { static_cast<decompiled_v35 *>(host)->space(AS_PROGRAM).write_word(a, v); };
+		bus.in8 = [](void *host, uint16_t p) { return static_cast<decompiled_v35 *>(host)->space(AS_IO).read_byte(p); };
+		bus.out8 = [](void *host, uint16_t p, uint8_t v) { static_cast<decompiled_v35 *>(host)->space(AS_IO).write_byte(p, v); };
+		bus.acknowledge = [](void *host) { return static_cast<decompiled_v35 *>(host)->standard_irq_callback(0, 0); };
+		bus.clock_changed = [](void *host, int pck, int tb) {
+			auto &d = *static_cast<decompiled_v35 *>(host);
+			d.m_PCK = u8(pck);
+			d.m_TB = u8(tb);
+			const attotime time = d.clocks_to_attotime(unsigned(pck) << tb);
+			d.m_timers[3]->adjust(time, 1 << 16, time);    // (INTTB, v25priv.ipp)
+			d.notify_clock_changed();
+		};
+		bus.failed = [](void *, const char *what, uint32_t address) {
+			std::fprintf(stderr, "m92ref_sc: %s (%05X)\n", what, address);
+			std::exit(3);
+		};
+		sound_program_attach(&bus, m_icountptr, sound_ram, rom, rom_size);
+	}
+
+protected:
+	void device_reset() override { v35_device::device_reset(); sound_program_reset(); }
+	void execute_run() override { sound_program_execute(); }
+	void execute_set_input(int line, int state) override
+	{
+		if (line == 0)
+			sound_program_set_irq_line(state != CLEAR_LINE);
+		else if (line == INPUT_LINE_NMI)
+			sound_program_set_nmi_line(state != CLEAR_LINE);
+		else if (line >= NEC_INPUT_LINE_INTP0 && line <= NEC_INPUT_LINE_INTP2)
+			sound_program_set_intp_line(line - NEC_INPUT_LINE_INTP0, state != CLEAR_LINE);
+	}
+};
+using sound_cpu = decompiled_v35;
+// (M92REF_SOUND_TRACE: each block the C starts, its address and the V35's cycles so far; the runtime built with
+// SOUND_TRACE calls it)
+static std::function<void(uint32_t)> sound_block_trace;
+extern "C" void sound_trace(uint32_t address, int)
+{
+	if (sound_block_trace)
+		sound_block_trace(address);
+}
 #else
 using sound_cpu = v35_device;
 #endif
@@ -1040,6 +1105,13 @@ struct board
 		sound.start();
 #ifdef NBB_SOUND_TRANSLATED
 		sound.attach_runtime();
+#elif defined(NBB_SOUND_DECOMPILED)
+		sound.attach_runtime(reinterpret_cast<u8 *>(sound_ram.data()), sound_rom.data(), sound_rom.size());
+		if (sound_trace)
+			sound_block_trace = [this](uint32_t address) {
+				std::fprintf(sound_trace, "%04X:%04X %llu %.12f\n", address >> 4 & 0xf000, address & 0xffff,
+				             (unsigned long long)sound.total_cycles(), sound.local_time().as_double());
+			};
 #endif
 		pic.start();
 		scantimer.start();
@@ -1072,6 +1144,8 @@ struct board
 #endif
 #ifdef NBB_SOUND_TRANSLATED
 		sound_ps = [this]() { return u32(sound.c.r[V35_PS]); };
+#elif defined(NBB_SOUND_DECOMPILED)
+		sound_ps = [this]() { return u32(sound_program_address() >> 4); };
 #else
 		sound_ps = sound.state_reader(V25_PS);
 #endif
@@ -1196,6 +1270,13 @@ struct board
 	// its RAM now
 	u64 chip_writes = 0xcbf29ce484222325ULL;
 	u64 sound_hash() const { return fnv(chip_writes, sound_ram.data(), sound_ram.size() * 2); }
+	// and without the V35's stack (0xa0f00-0xa103f: SP starts at 0x1038), which the decompiled sound program does
+	// not keep
+	u64 sound_state_hash() const
+	{
+		u64 h = fnv(chip_writes, sound_ram.data(), 0xf00);
+		return fnv(h, sound_ram.data() + 0x1040 / 2, sound_ram.size() * 2 - 0x1040);
+	}
 	// the work RAM and the board's other memories without the main stack's page (0xe3f00-0xe3fff): what a frame
 	// leaves of the game's state, whatever instruction the V33 is at when the frame starts (the C takes
 	// interrupts where its blocks start, so its stack holds other leftovers then)
@@ -1332,7 +1413,7 @@ int main(int argc, char **argv)
 	std::multimap<u64, std::string> shots, dumps, sound_dumps;
 	std::set<u64> coins, starts, tests;
 	std::vector<std::tuple<u64, u64, u8>> holds;
-	bool service = false, block_timing = false, no_sound = false;
+	bool service = false, block_timing = false, sound_block_timing = false, no_sound = false;
 	size_t trail = 0;
 	for (int i = 1; i < argc; i++) {
 		const std::string option = argv[i];
@@ -1378,6 +1459,20 @@ int main(int argc, char **argv)
 			}
 #endif
 		}
+		else if (option == "--sound-timing") {
+			const std::string timing = next();
+			if (timing != "blocks" && timing != "instructions") {
+				std::fprintf(stderr, "--sound-timing: blocks or instructions\n");
+				return 2;
+			}
+			sound_block_timing = timing == "blocks";
+#ifndef NBB_SOUND_TRANSLATED
+			if (sound_block_timing) {
+				std::fprintf(stderr, "--sound-timing blocks: build/m92ref_s's (the translated sound program's runtime) only\n");
+				return 2;
+			}
+#endif
+		}
 		else {
 			std::fprintf(stderr, "unknown option %s (see the head of reference/m92ref.cpp)\n", option.c_str());
 			return 2;
@@ -1391,6 +1486,11 @@ int main(int argc, char **argv)
 		m.start(regions);
 		if (no_sound)
 			m.set_sound_reset(true);
+#ifdef NBB_SOUND_TRANSLATED
+		m.sound.c.block_timing = sound_block_timing;
+#else
+		(void)sound_block_timing;
+#endif
 #ifdef NBB_TRANSLATED
 		m.main.c.block_timing = block_timing;
 #elif defined(NBB_DECOMPILED)
@@ -1428,9 +1528,10 @@ int main(int argc, char **argv)
 		set_inputs(0);
 		m.run([&]() {
 			if (hashes)
-				std::fprintf(hashes, "%llu %016llx %016llx %04X:%04X %016llx %016llx\n", (unsigned long long)f,
+				std::fprintf(hashes, "%llu %016llx %016llx %04X:%04X %016llx %016llx %016llx\n", (unsigned long long)f,
 				             (unsigned long long)m.hash(), (unsigned long long)m.ram_hash(), m.main_ps(), m.main_ip(),
-				             (unsigned long long)m.state_hash(), (unsigned long long)m.sound_hash());
+				             (unsigned long long)m.state_hash(), (unsigned long long)m.sound_hash(),
+				             (unsigned long long)m.sound_state_hash());
 			for (auto [at, end] = shots.equal_range(f); at != end; ++at)
 				m.picture(at->second);
 			for (auto [at, end] = dumps.equal_range(f); at != end; ++at)
