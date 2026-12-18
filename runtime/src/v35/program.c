@@ -17,7 +17,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
-#include <ucontext.h>
+#include "coroutine.h"
 
 enum { PREFETCH_SIZE = 6, PREFETCH_CYCLES = 2, PUSHF_CYCLES = 8 };
 #define NONE 0xFFFFFFFFu          /* no block to charge */
@@ -38,7 +38,7 @@ static struct {
 	size_t dynamic_count;
 	uint8_t entering;            /* a handler starts: its first block is not a place to stop */
 	/* the coroutine */
-	ucontext_t board, program;
+	struct nbb_coroutine program;
 	void *stack;
 	uint8_t running;
 } sound;
@@ -206,7 +206,7 @@ void sound_trace(uint32_t address, int icount);
 static void yield(void)
 {
 	sound.running = 0;
-	swapcontext(&sound.program, &sound.board);
+	nbb_coroutine_yield(&sound.program);
 }
 
 /* nec_interrupt: i_pushf's CLK, T and I cleared (MF too, which the C keeps clear), the vector, the queue emptied;
@@ -407,11 +407,7 @@ void sound_program_reset(void)
 	sound_ds0 = 0;
 	if (sound.stack == NULL)
 		sound.stack = malloc(STACK_SIZE);
-	getcontext(&sound.program);
-	sound.program.uc_stack.ss_sp = sound.stack;
-	sound.program.uc_stack.ss_size = STACK_SIZE;
-	sound.program.uc_link = NULL;
-	makecontext(&sound.program, program_entry, 0);
+	nbb_coroutine_init(&sound.program, sound.stack, STACK_SIZE, program_entry);
 }
 
 void sound_program_set_irq_line(int state)
@@ -438,7 +434,7 @@ void sound_program_execute(void)
 	if (*CPU->icount <= 0)
 		return;
 	sound.running = 1;
-	swapcontext(&sound.board, &sound.program);
+	nbb_coroutine_resume(&sound.program);
 }
 
 uint32_t sound_program_address(void)

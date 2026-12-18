@@ -58,7 +58,7 @@ if [ -f "$SOURCE/game.h" ] && [ -f build/generated/v33_timing.c ]; then
 	mkdir -p build/decompiled
 	$CXX -std=c++20 -O2 -Wall -Wextra -Wno-unused-parameter -DNBB_DECOMPILED -c -Ireference/stub_nec \
 		-Ireference/mame/nec -Ireference/mame/ymfm -Iruntime/include reference/m92ref.cpp -o build/m92ref_c.o
-	for f in runtime/src/v33/program.c runtime/src/v33/helpers.c build/generated/v33_timing.c "$SOURCE"/*.c; do
+	for f in runtime/src/v33/program.c runtime/src/coroutine.c runtime/src/v33/helpers.c build/generated/v33_timing.c "$SOURCE"/*.c; do
 		$CC -std=c11 -O2 -c -Iruntime/include -I"$SOURCE" "$f" -o build/decompiled/$(basename "$f" .c).o
 	done
 	$CXX build/m92ref_c.o $(ls build/nec/*.o | grep -v m92ref.o) build/decompiled/*.o -o build/m92ref_c
@@ -70,11 +70,38 @@ if [ -f "$SOURCE/sound/sound.h" ] && [ -f build/generated/v35_timing.c ]; then
 	mkdir -p build/decompiled_sound
 	$CXX -std=c++20 -O2 -Wall -Wextra -Wno-unused-parameter -DNBB_SOUND_DECOMPILED -c -Ireference/stub_nec \
 		-Ireference/mame/nec -Ireference/mame/ymfm -Iruntime/include reference/m92ref.cpp -o build/m92ref_sc.o
-	for f in runtime/src/v35/program.c runtime/src/v35/cpu.c runtime/src/v33/helpers.c build/generated/v35_timing.c \
+	for f in runtime/src/v35/program.c runtime/src/coroutine.c runtime/src/v35/cpu.c runtime/src/v33/helpers.c build/generated/v35_timing.c \
 			"$SOURCE"/sound/*.c; do
 		$CC -std=c11 -O2 -Wall -DSOUND_TRACE -c -Iruntime/include -I"$SOURCE/sound" "$f" -o build/decompiled_sound/$(basename "$f" .c).o
 	done
 	$CXX build/m92ref_sc.o $(ls build/nec/*.o | grep -v m92ref.o) build/decompiled_sound/*.o -o build/m92ref_sc
 	echo "built build/m92ref_sc"
+fi
+if [ -f "$SOURCE/game.h" ] && [ -f "$SOURCE/sound/sound.h" ] && [ -f build/generated/v33_timing.c ] && \
+		[ -f build/generated/v35_timing.c ]; then
+	# both programs decompiled: on the reference's board (build/m92ref_cs), and on the board in C (build/board_run,
+	# runtime/src/m92/board.c), which is checked against it
+	mkdir -p build/both
+	for f in runtime/src/v33/program.c runtime/src/coroutine.c runtime/src/v33/helpers.c build/generated/v33_timing.c "$SOURCE"/*.c; do
+		$CC -std=c11 -O2 -c -Iruntime/include -I"$SOURCE" "$f" -o build/both/main_$(basename "$f" .c).o
+	done
+	for f in runtime/src/v35/program.c runtime/src/v35/cpu.c build/generated/v35_timing.c "$SOURCE"/sound/*.c; do
+		$CC -std=c11 -O2 -c -Iruntime/include -I"$SOURCE/sound" "$f" -o build/both/sound_$(basename "$f" .c).o
+	done
+	$CXX -std=c++20 -O2 -Wall -Wextra -Wno-unused-parameter -DNBB_DECOMPILED -DNBB_SOUND_DECOMPILED -c \
+		-Ireference/stub_nec -Ireference/mame/nec -Ireference/mame/ymfm -Iruntime/include reference/m92ref.cpp \
+		-o build/m92ref_cs.o
+	$CXX build/m92ref_cs.o $(ls build/nec/*.o | grep -v m92ref.o) build/both/*.o -o build/m92ref_cs
+	echo "built build/m92ref_cs"
+	mkdir -p build/board
+	for f in runtime/src/m92/scheduler.c runtime/src/m92/board.c runtime/src/m92/video.c runtime/src/inputs.c \
+			reference/board_run.c; do
+		$CC -std=c11 -O2 -Wall -Wextra -c -Iruntime/include "$f" -o build/board/$(basename "$f" .c).o
+	done
+	$CXX -std=c++17 -O2 -Wall -c -Iruntime/include -Iruntime/third_party/ymfm runtime/src/m92/ym2151.cpp \
+		-o build/board/ym2151.o
+	$CXX -std=c++17 -O2 -c -Iruntime/third_party/ymfm runtime/third_party/ymfm/ymfm_opm.cpp -o build/board/ymfm_opm.o
+	$CXX build/board/*.o build/both/*.o -o build/board_run
+	echo "built build/board_run"
 fi
 echo "built build/m92ref, build/oracle_v33 and build/lift_oracle"

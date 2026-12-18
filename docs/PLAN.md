@@ -122,7 +122,22 @@ the game.
      rainbow before the game writes it), drawn at MAME's partial updates. On the reference's board its pictures
      are MAME's snapshots pixel for pixel: 230 frames of the attract mode and a game, 286 of stage 1 (7 apart),
      51 of the service mode and 132 of a game on the flipped screen (`reference/compare_pictures.py`)
-   - to do: the board and its scheduling in C, the sound chips' output, the coroutine without ucontext, the app
+   - the board — done: `runtime/src/m92/board.c` on MAME's scheduler in C (`runtime/src/m92/scheduler.c`: attotime,
+     the timers, the CPUs' slices, suspension and input lines' queues, the same order of events): the memory map,
+     the ports, the uPD71059, the latches, the screen's timing and the scanline timer, the DMA, the V35's
+     reset, clock and time base, ymfm's YM2151 (`runtime/src/m92/ym2151.cpp`, ymfm in `runtime/third_party/ymfm`)
+     and the GA20. With both decompiled programs it is the reference's board with them (`build/m92ref_cs`) on every
+     column of every frame: the attract mode (4000), a game (5000) and the service mode (1200)
+     (`build/board_run`). Its pictures are MAME's in the service mode and in all but one checked frame of the
+     attract mode; the rest is the decompiled main program's block timing (an interrupt waits for its block's
+     end), which moves some of the game's writes by a frame: with MAME's V33 every picture is MAME's
+   - the sound out — done: the YM2151 at 0.40 a side and the GA20 at 1.0, as MAME's mono speaker, brought to the
+     host's rate. Against MAME's own recording (`-wavwrite`) of the attract mode: the same loudness second by
+     second, correlation 0.986 (the resamplers differ)
+   - the coroutines — done: `runtime/src/coroutine.c`, a stack switch in assembly for arm64 and x86_64 (iOS has no
+     ucontext; ucontext stays for other processors). The same hashes as with ucontext, and on arm64 (built for
+     Linux, run in qemu) the same as on x86_64
+   - to do: the app on the board
 7. **The assets**: graphics and samples out of the ROM set on the device (`extract`), never in the repository
 8. **The ports** (`ports/`) — the shell is in: the window, the picture's shape, the touch controls and the operator's
    menu, the ROM set's check, the input ports (`runtime/src/inputs.c`), checked by `tests/test_controls.c`;

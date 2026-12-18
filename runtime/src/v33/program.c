@@ -16,7 +16,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
-#include <ucontext.h>
+#include "coroutine.h"
 
 enum { PREFETCH_SIZE = 6, PREFETCH_CYCLES = 1, INT_IRQ = 1, NMI_IRQ = 2 };
 #define NONE 0xFFFFFFFFu          /* no block to charge */
@@ -42,7 +42,7 @@ static struct {
 	size_t dynamic_count;
 	uint8_t entering;            /* a handler starts: its first block is not a place to stop */
 	/* the coroutine */
-	ucontext_t board, program;
+	struct nbb_coroutine program;
 	void *stack;
 	uint8_t started, running;
 } v33;
@@ -205,7 +205,7 @@ void v33_trace(uint32_t address, int icount);
 static void yield(void)
 {
 	v33.running = 0;
-	swapcontext(&v33.program, &v33.board);
+	nbb_coroutine_yield(&v33.program);
 }
 
 /* nec_interrupt: i_pushf's CLK, I and T cleared, the vector, the queue emptied; the handler is a call (the
@@ -473,11 +473,7 @@ void v33_program_reset(void)
 	ds0 = 0;
 	if (v33.stack == NULL)
 		v33.stack = malloc(STACK_SIZE);
-	getcontext(&v33.program);
-	v33.program.uc_stack.ss_sp = v33.stack;
-	v33.program.uc_stack.ss_size = STACK_SIZE;
-	v33.program.uc_link = NULL;
-	makecontext(&v33.program, program_entry, 0);
+	nbb_coroutine_init(&v33.program, v33.stack, STACK_SIZE, program_entry);
 	v33.started = 1;
 }
 
@@ -512,7 +508,7 @@ void v33_program_execute(void)
 	if (*v33.icount <= 0)
 		return;
 	v33.running = 1;
-	swapcontext(&v33.board, &v33.program);
+	nbb_coroutine_resume(&v33.program);
 }
 
 uint32_t v33_program_address(void)

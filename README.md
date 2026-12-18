@@ -45,7 +45,7 @@ A folder holding the set's `.zip`, or a frontend's archive with `roms/nbbatman.z
 | `tools/disassemble.py`, `symbols.txt` | the main program's static analysis from its vectors and its listing; what it cannot find alone |
 | `tools/disassemble_sound.py`, `sound_symbols.txt` | the sound program's (the V35's) static analysis; its dispatcher's tables |
 | `tools/traces_to_symbols.py` | the reference's traces (`m92ref --jumps`) into `symbols.txt`: the indirect jumps' and calls' targets |
-| `runtime/` | the M92 board's runtime in C: its video (`m92/video.h`: the playfields, the sprites and their priorities, partial updates, as MAME draws them), its input ports (`m92/inputs.h`), the V33 the translated program runs on (`v33/cpu.h`: MAME's execute loop, interrupts and prefetch queue), the sound CPU the translated sound program runs on (`v35/cpu.h`: MAME's V35, its internal RAM and registers, its interrupt controller), the decompiled program's (`v33/program.h`: the bus, the interrupts, the blocks' time, the tasks' exit) and the decompiled sound program's (`v35/program.h`) |
+| `runtime/` | the M92 board's runtime in C: the board (`m92/board.h`: memory, ports, interrupt controller, latches, screen timing, DMA, the sound chips and the sound out) on MAME's scheduler (`m92/scheduler.h`), the YM2151 (ymfm, `third_party/ymfm`), the coroutines the programs run in (`coroutine.h`), its video (`m92/video.h`: the playfields, the sprites and their priorities, partial updates, as MAME draws them), its input ports (`m92/inputs.h`), the V33 the translated program runs on (`v33/cpu.h`: MAME's execute loop, interrupts and prefetch queue), the sound CPU the translated sound program runs on (`v35/cpu.h`: MAME's V35, its internal RAM and registers, its interrupt controller), the decompiled program's (`v33/program.h`: the bus, the interrupts, the blocks' time, the tasks' exit) and the decompiled sound program's (`v35/program.h`) |
 | `ports/sdl/` | the window port on SDL 3: the picture edge to edge, the touch controls, the ROM set's check |
 | `ports/ios/` | the iOS app: its CMake, Info.plist, launch screen |
 | `tests/` | the controls' checks |
@@ -133,6 +133,15 @@ NBB_SHOTS="$(seq -s, 50 41 3999)" NBB_FRAMES=4000 mame nbbatman -video none -sou
     -autoboot_script reference/mame_scripts/hashes.lua -snapshot_directory build/snap
 build/m92ref --frames 4000 --video-shots 50 41 3999 build/pictures
 python reference/compare_pictures.py build/snap/nbbatman build/pictures 50 41
+```
+
+The board in C (`runtime/src/m92/board.c`) with both decompiled programs, against the reference's board with them:
+
+```bash
+reference/build.sh                                    # builds build/board_run and build/m92ref_cs from build/src
+build/board_run --frames 4000 --hashes build/board.hash --audio build/sound.f32   # 48 kHz mono float
+build/m92ref_cs --frames 4000 --hashes build/cs.hash
+cmp build/board.hash build/cs.hash
 ```
 
 The static analysis with the reference's traces:
