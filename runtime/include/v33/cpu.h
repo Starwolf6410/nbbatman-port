@@ -18,6 +18,8 @@
 
 #include <stdint.h>
 
+#include "v33/helpers.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -60,7 +62,8 @@ struct v33 {
 	uint8_t rep_pending, resuming;
 	/* the decompiled C's timing (m92ref --timing blocks): the program's blocks (v33_program_flags) run whole, their
 	   reads and writes at the time the block starts, their cycles charged where it ends; interrupts and the board's
-	   events only between blocks. A REP instruction runs whole too */
+	   events only between blocks, and between the passes of a REP instruction, which MAME breaks off at the end
+	   of a time slice as it does without them */
 	uint8_t block_timing;
 	struct v33_bus bus;
 };
@@ -98,64 +101,6 @@ static inline void v33_clk(struct v33 *cpu, int cycles)
 	cpu->cur_cycles += cycles;
 	*cpu->icount -= cycles;
 }
-
-static inline uint32_t v33_parity8(uint32_t value)
-{
-	value &= 0xff;
-	value ^= value >> 4;
-	value ^= value >> 2;
-	value ^= value >> 1;
-	return (~value) & 1;
-}
-
-static inline uint32_t v33_mask(int bits)
-{
-	return bits >= 32 ? 0xffffffffu : (1u << bits) - 1;
-}
-
-static inline uint32_t v33_carry_add(uint32_t a, uint32_t b, uint32_t carry, int bits)
-{
-	return (uint32_t)(((uint64_t)a + b + carry) >> bits) & 1;
-}
-
-static inline uint32_t v33_overflow_add(uint32_t a, uint32_t b, uint32_t carry, int bits)
-{
-	const uint32_t result = (uint32_t)((uint64_t)a + b + carry) & v33_mask(bits);
-	return (((a ^ result) & (b ^ result)) >> (bits - 1)) & 1;
-}
-
-static inline uint32_t v33_carry_sub(uint32_t a, uint32_t b, uint32_t carry, int bits)
-{
-	(void)bits;
-	return (uint64_t)b + carry > a;
-}
-
-static inline uint32_t v33_overflow_sub(uint32_t a, uint32_t b, uint32_t carry, int bits)
-{
-	const uint32_t result = (uint32_t)(a - b - carry) & v33_mask(bits);
-	return (((a ^ b) & (a ^ result)) >> (bits - 1)) & 1;
-}
-
-static inline uint32_t v33_sext(uint32_t value, int from)
-{
-	const uint32_t sign = 1u << (from - 1);
-	value &= v33_mask(from);
-	return (value ^ sign) - sign;
-}
-
-/* shift_rotate's loop: the value (low 'bits') and CY above it */
-uint32_t v33_shift(int operation, int bits, uint32_t value, uint32_t count, uint32_t carry);
-enum { V33_ROL, V33_ROR, V33_ROLC, V33_RORC, V33_SHL, V33_SHR, V33_SHRA };
-
-/* the divisions (MAME's DIVUB, DIVB, DIVUW, DIVW): the quotient (low half) and the remainder; by 0: 0 */
-uint32_t v33_divu8(uint32_t dividend, uint32_t divisor);
-uint32_t v33_divu8_overflow(uint32_t dividend, uint32_t divisor);
-uint32_t v33_div8(uint32_t dividend, uint32_t divisor);
-uint32_t v33_div8_overflow(uint32_t dividend, uint32_t divisor);
-uint32_t v33_divu16(uint32_t dividend, uint32_t divisor);
-uint32_t v33_divu16_overflow(uint32_t dividend, uint32_t divisor);
-uint32_t v33_div16(uint32_t dividend, uint32_t divisor);
-uint32_t v33_div16_overflow(uint32_t dividend, uint32_t divisor);
 
 #ifdef __cplusplus
 }

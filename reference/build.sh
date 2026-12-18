@@ -29,10 +29,24 @@ if [ -f build/generated/v33_program.c ]; then
 	$CXX -std=c++20 -O2 -Wall -Wextra -Wno-unused-parameter -DNBB_TRANSLATED -c -Ireference/stub_nec \
 		-Ireference/mame/nec -Ireference/mame/ymfm -Iruntime/include reference/m92ref.cpp -o build/m92ref_x.o
 	$CC -std=c11 -O2 -Wall -Wextra -c -Iruntime/include runtime/src/v33/cpu.c -o build/v33_cpu.o
+	$CC -std=c11 -O2 -Wall -Wextra -c -Iruntime/include runtime/src/v33/helpers.c -o build/v33_helpers.o
 	if [ ! build/v33_program.o -nt build/generated/v33_program.c ]; then
 		$CC -std=c11 -O1 -c -Iruntime/include build/generated/v33_program.c -o build/v33_program.o
 	fi
-	$CXX build/m92ref_x.o $(ls build/nec/*.o | grep -v m92ref.o) build/v33_cpu.o build/v33_program.o -o build/m92ref_x
+	$CXX build/m92ref_x.o $(ls build/nec/*.o | grep -v m92ref.o) build/v33_cpu.o build/v33_helpers.o build/v33_program.o \
+		-o build/m92ref_x
 	echo "built build/m92ref_x"
+fi
+SOURCE=${DECOMPILED:-build/src}
+if [ -f "$SOURCE/game.h" ] && [ -f build/generated/v33_timing.c ]; then
+	# the board with the decompiled program (tools/v33/decompile.py: $SOURCE, and the timing of its blocks)
+	mkdir -p build/decompiled
+	$CXX -std=c++20 -O2 -Wall -Wextra -Wno-unused-parameter -DNBB_DECOMPILED -c -Ireference/stub_nec \
+		-Ireference/mame/nec -Ireference/mame/ymfm -Iruntime/include reference/m92ref.cpp -o build/m92ref_c.o
+	for f in runtime/src/v33/program.c runtime/src/v33/helpers.c build/generated/v33_timing.c "$SOURCE"/*.c; do
+		$CC -std=c11 -O2 -c -Iruntime/include -I"$SOURCE" "$f" -o build/decompiled/$(basename "$f" .c).o
+	done
+	$CXX build/m92ref_c.o $(ls build/nec/*.o | grep -v m92ref.o) build/decompiled/*.o -o build/m92ref_c
+	echo "built build/m92ref_c"
 fi
 echo "built build/m92ref, build/oracle_v33 and build/lift_oracle"

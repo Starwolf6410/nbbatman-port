@@ -8,6 +8,10 @@
  */
 #include "v33/cpu.h"
 
+#ifdef V33_TRACE
+void v33_trace(uint32_t address, int icount);
+#endif
+
 #include <stddef.h>
 
 enum { PREFETCH_SIZE = 6, PREFETCH_CYCLES = 1 };
@@ -230,6 +234,9 @@ void v33_execute(struct v33 *cpu)
 		   (MAME's, with the queue) charged where it ends, whatever the time left */
 		const int start = *cpu->icount;
 		int used = 0;
+#ifdef V33_TRACE
+		v33_trace(((uint32_t)cpu->r[V33_PS] << 4) + cpu->ip, start);
+#endif
 		for (;;) {
 			const int flags = v33_program_flags(cpu->r[V33_PS], cpu->ip);
 			*cpu->icount = start;
@@ -246,83 +253,6 @@ void v33_execute(struct v33 *cpu)
 }
 
 /* ---- the helpers ---- */
-
-uint32_t v33_shift(int operation, int bits, uint32_t value, uint32_t count, uint32_t carry)
-{
-	const uint32_t sign = 1u << (bits - 1), mask = v33_mask(bits);
-	for (uint32_t n = 0; n < count; n++) {
-		uint32_t old = carry;
-		switch (operation) {
-		case V33_ROL: carry = (value & sign) ? 1 : 0; value = (value << 1) | carry; break;
-		case V33_ROR: carry = value & 1; value = (value >> 1) | (carry ? sign : 0); break;
-		case V33_ROLC: carry = (value & sign) ? 1 : 0; value = (value << 1) | old; break;
-		case V33_RORC: carry = value & 1; value = (value >> 1) | (old ? sign : 0); break;
-		case V33_SHL: carry = (value & sign) ? 1 : 0; value <<= 1; break;
-		case V33_SHR: carry = value & 1; value >>= 1; break;
-		default: carry = value & 1; value = (value >> 1) | (value & sign); break;
-		}
-		value &= mask;
-	}
-	return value | carry << bits;
-}
-
-uint32_t v33_divu8(uint32_t dividend, uint32_t divisor)
-{
-	if (!divisor)
-		return 0;
-	return ((dividend % divisor) & 0xff) << 8 | ((dividend / divisor) & 0xff);
-}
-
-uint32_t v33_divu8_overflow(uint32_t dividend, uint32_t divisor)
-{
-	return divisor && dividend / divisor > 0xff;
-}
-
-uint32_t v33_div8(uint32_t dividend, uint32_t divisor)
-{
-	const int32_t a = (int16_t)dividend, b = (int8_t)divisor;
-	if (!b)
-		return 0;
-	return (uint32_t)((a % b) & 0xff) << 8 | (uint32_t)((a / b) & 0xff);
-}
-
-uint32_t v33_div8_overflow(uint32_t dividend, uint32_t divisor)
-{
-	const int32_t a = (int16_t)dividend, b = (int8_t)divisor;
-	if (!b)
-		return 0;
-	const int32_t quotient = a / b;
-	return quotient > 0x7f || quotient < -0x7f;
-}
-
-uint32_t v33_divu16(uint32_t dividend, uint32_t divisor)
-{
-	if (!divisor)
-		return 0;
-	return ((dividend % divisor) & 0xffff) << 16 | ((dividend / divisor) & 0xffff);
-}
-
-uint32_t v33_divu16_overflow(uint32_t dividend, uint32_t divisor)
-{
-	return divisor && dividend / divisor > 0xffff;
-}
-
-uint32_t v33_div16(uint32_t dividend, uint32_t divisor)
-{
-	const int64_t a = (int32_t)dividend, b = (int16_t)divisor;
-	if (!b)
-		return 0;
-	return (uint32_t)((a % b) & 0xffff) << 16 | (uint32_t)((a / b) & 0xffff);
-}
-
-uint32_t v33_div16_overflow(uint32_t dividend, uint32_t divisor)
-{
-	const int64_t a = (int32_t)dividend, b = (int16_t)divisor;
-	if (!b)
-		return 0;
-	const int32_t quotient = (int32_t)(uint32_t)(a / b);     /* int64 to MAME's int32_t result */
-	return quotient > 0x7fff || quotient < -0x7fff;
-}
 
 uint8_t v33_add4s(struct v33 *cpu, uint32_t count, uint32_t source_base, uint32_t source, uint32_t destination_base,
                   uint32_t destination)

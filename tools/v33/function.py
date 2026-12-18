@@ -51,6 +51,7 @@ INTERRUPTS_ENABLED = "helper:v33_interrupts_enabled"
 HALT = "v33_halt"
 TASK_CAUGHT = "helper:v33_task_caught"
 TASK_EXIT = "v33_task_exit"
+REPEAT = "v33_repeat"
 RUNTIME = "v33_runtime"
 SYMBOLS = TOOLS.parent / "symbols.txt"
 
@@ -207,7 +208,8 @@ class Program:
         return body
 
     def split_shared_code(self):
-        """Code two functions both run into becomes a function of its own, which both reach by a tail call."""
+        """Code two functions both run into becomes a function of its own, which both reach by a tail call; but
+        where one of them has pushed something it pops (a value handed on the stack): each keeps its copy."""
         while True:
             owners = {}
             for entry, body in self.bodies.items():
@@ -216,13 +218,50 @@ class Program:
             starts = {successor for body in self.bodies.values() for address in body
                       for successor in self.successors(address)
                       if successor in body and len(owners[successor]) > 1 and owners[successor] != owners[address]}
-            starts |= {address for address, owner in owners.items() if len(owner) > 1 and any(
-                address == entry for entry in owner)}
             starts -= self.entries
+            starts = {start for start in starts
+                      if all(self.depths(owner).get(start) == 0 for owner in owners[start])}
             if not starts:
                 return
             self.entries |= starts
             self.bodies = {entry: self.walk(entry) for entry in sorted(self.entries)}
+            self._depths = {}
+
+    def sp_change(self, address):
+        """How far the instruction moves SP, where it goes on to the next one (a call's pushes and the callee's
+        return cancel out): bytes, negative for a push; None where it sets SP to something else."""
+        lifted = self.lifted(address)
+        if lifted.exit.kind in ("call", "interrupt"):
+            return 0
+        change = 0
+        for statement in lifted.statements:
+            if isinstance(statement, ir.SetReg) and statement.index == v33.SP:
+                value = statement.value
+                if isinstance(value, ir.Op) and value.name in ("add", "sub") and value.args[0] == ir.Reg(v33.SP, 16) \
+                        and isinstance(value.args[1], ir.Const):
+                    change += value.args[1].value if value.name == "add" else -value.args[1].value
+                else:
+                    return None
+        return change
+
+    def depths(self, entry):
+        """{address: SP before the instruction, from where it stood at the function's entry} over its body."""
+        cache = self.__dict__.setdefault("_depths", {})
+        if entry not in cache:
+            found = {entry: 0}
+            work = [entry]
+            body = self.bodies[entry]
+            while work:
+                address = work.pop()
+                change = self.sp_change(address)
+                if change is None:
+                    continue
+                for successor in self.successors(address):
+                    if successor in body and successor not in found:
+                        found[successor] = found[address] + change
+                        work.append(successor)
+            cache[entry] = found
+        return cache[entry]
 
     def find_leaders(self):
         """Where blocks start, the same in every function and for the reference's block timing: the entries,
@@ -311,7 +350,9 @@ class Rewriter:
             return fold(part)
         return ir.rebuild(node, change)
 
-    def statements(self, statements):
+    def statements(self, statements, all_cycles=False):
+        """'all_cycles': a REP instruction's pass, whose time the C counts each time round (v33_cycles), as the
+        runtime has no other way to know how many passes ran."""
         out = []
         self.constants = {}    # the instruction's temporaries that hold a constant (xor sp, sp): put in their readers
         for statement in copy.deepcopy(statements):
@@ -320,7 +361,8 @@ class Rewriter:
                 if isinstance(value, ir.Const):
                     self.constants[statement.temp.name] = value
             if isinstance(statement, ir.Effect) and statement.name == "clk":
-                if not isinstance(statement.args[0], ir.Const) and not self.parity_only(statement.args[0]):
+                if all_cycles or (not isinstance(statement.args[0], ir.Const)
+                                  and not self.parity_only(statement.args[0])):
                     out.append(ir.Effect(CYCLES, (self.expression(statement.args[0]),)))
                 continue
             if isinstance(statement, ir.SetFlag) and statement.name in ("i", "t"):
@@ -343,11 +385,12 @@ class Rewriter:
 
     @staticmethod
     def parity_only(value):
-        """True for a time that depends only on whether a word's address is odd (MAME's CLKW and CLKM): the
-        program's words are even, so the block's time takes the even one."""
+        """True for a time that depends only on whether a word on the stack is at an odd address (MAME's CLKW
+        on SP): the stacks are even and the C keeps no SP, so the block's time takes the even one. Other words
+        can be odd (an object at 31C5): their times stay in the C."""
         return isinstance(value, ir.Op) and value.name == "select" and isinstance(value.args[1], ir.Const) \
             and isinstance(value.args[2], ir.Const) and isinstance(value.args[0], ir.Op) \
-            and value.args[0].name == "trunc" and value.args[0].bits == 1
+            and value.args[0].name == "trunc" and value.args[0].bits == 1 and mentions(value.args[0], v33.SP)
 
 
 def is_stack_store(statement):
@@ -456,10 +499,15 @@ class Builder:
         following = linear(instruction.cs, instruction.next_ip)
         if address in program.task_exits:
             # SP back to the main loop's: the task is over, the main loop goes on where it caught it
-            block.statements.append(ir.Effect(TASK_EXIT))
+            # (the jump back to the main loop is a block of its own: the runtime runs through it, v33_block)
+            block.statements.append(ir.Effect(TASK_EXIT, (ir.const(following, 32),)))
             block.end = ir.Return()
             return
-        statements = rewriter.statements(lifted.statements)
+        statements = rewriter.statements(lifted.statements, all_cycles=lifted.repeat is not None)
+        # SP set to a constant (the boot's stacks): it starts its function (Program.sets_stack), whose slots are
+        # counted from there; the C keeps no V33 stack, so the value goes
+        statements = [statement for statement in statements if not (
+            isinstance(statement, ir.SetReg) and statement.index == v33.SP and isinstance(statement.value, ir.Const))]
         if address in program.task_catches:
             block.statements += statements
             block.end = ir.Branch(ir.op(TASK_CAUGHT, (), 1), program.task_catches[address], following)
@@ -572,12 +620,14 @@ class Builder:
 
     def repeat(self, block, instruction, lifted, rewriter, statements, following):
         """A REP instruction: its own loop. 'block' goes to the test of CW, the loop's body runs the
-        instruction's statements, then goes round while 'again' holds."""
+        instruction's statements, then goes round while 'again' holds. Each pass's time is the C's (v33_cycles)."""
         address = instruction.address
         test, body = ("rep", address), ("rep_body", address)
         cw = ir.Reg(v33.CW, 16)
         block.end = ir.Goto(test)
         self.extra_blocks.append(Block(test, [], ir.Branch(ir.op("eq", (cw, ir.const(0, 16)), 1), following,
                                                            body)))
-        self.extra_blocks.append(Block(body, list(statements),
+        # each pass starts with v33_repeat: where MAME breaks the instruction off at the end of a time slice (the
+        # board runs, an interrupt can come) and goes on with it after
+        self.extra_blocks.append(Block(body, [ir.Effect(REPEAT, (ir.const(address, 32),))] + list(statements),
                                        ir.Branch(rewriter.expression(lifted.repeat.again), body, following)))

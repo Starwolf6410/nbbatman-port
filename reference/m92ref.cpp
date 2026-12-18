@@ -31,8 +31,9 @@
  *      --hashes FILE        each frame at the start of VBLANK (line 248, where MAME ends a frame): the frame, a hash
  *                           of the board's memory (work RAM, VRAM, sprites, palette), a hash of the work RAM alone
  *                           (reference/mame_scripts/hashes.lua writes MAME's), the V33's PS:PC; and the game's state: the
- *                           board's memory without the main stack's page (0xE3F00-0xE3FFF), which is what the
- *                           decompiled C is compared on (it keeps no V33 stack)
+ *                           board's memory without the stacks' pages (the main loop's, 0xE3F00-0xE3FFF, and the
+ *                           service mode's, which starts at SP 0: 0xEFF00-0xEFFFF), which is what the decompiled C
+ *                           is compared on (it keeps no V33 stack)
  *      --shot N FILE        a picture of frame N (PPM), as often as wanted
  *      --dump N FILE        the work RAM (0xe0000-0xeffff, little-endian words) at frame N, as often as wanted
  *      --coin N             a coin (slot 1) at frame N, as often as wanted
@@ -42,13 +43,17 @@
  *      --test N             the test switch held at frame N for 6 frames
  *      --log                the cores' and the board's notes on stderr
  *      --timing T           the V33's timing: instructions (MAME's), or blocks (m92ref_x only: the decompiled
- *                           C's, interrupts and the board's events between its blocks; runtime/include/v33/cpu.h)
+ *                           C's, interrupts and the board's events between its blocks; runtime/include/v33/cpu.h).
+ *                           build/m92ref_c always runs blocks
  *      --trail N            with --log: the V33's last N instructions (CS:IP SP DS0) after a core's note, when the
  *                           game's error handler starts (0000:04B2: a divide error, BRK 3) and at the end
  *
  *    Built with NBB_TRANSLATED (reference/build.sh: build/m92ref_x, once tools/v33/translate.py has written
  *    build/generated/v33_program.c), the V33 is the translated program on the V33 runtime (runtime/src/v33/cpu.c)
  *    in place of MAME's core: the same board, the same options, the same hashes, to compare frame by frame.
+ *    Built with NBB_DECOMPILED (build/m92ref_c, once tools/v33/decompile.py has written the C and
+ *    build/generated/v33_timing.c), the V33 is the decompiled C on its runtime (runtime/src/v33/program.c), which
+ *    m92ref_x --timing blocks checks frame by frame (the 5th column of --hashes).
  */
 #include "emu.h"
 #include "nec.h"
@@ -562,6 +567,47 @@ protected:
 	}
 };
 using main_cpu = translated_v33;
+#elif defined(NBB_DECOMPILED)
+#include "v33/program.h"
+
+// MAME's V33 device running the decompiled program (src/, tools/v33/decompile.py) on its runtime
+// (runtime/src/v33/program.c): the blocks' time as m92ref_x --timing blocks counts it
+class decompiled_v33 : public v33_device
+{
+public:
+	using v33_device::v33_device;
+
+	void attach_runtime(u8 *work_ram, const u8 *rom, size_t rom_size)
+	{
+		v33_program_bus bus {};
+		bus.host = this;
+		bus.read8 = [](void *host, uint32_t a) { return static_cast<decompiled_v33 *>(host)->space(AS_PROGRAM).read_byte(a); };
+		bus.read16 = [](void *host, uint32_t a) { return static_cast<decompiled_v33 *>(host)->space(AS_PROGRAM).read_word(a); };
+		bus.write8 = [](void *host, uint32_t a, uint8_t v) { static_cast<decompiled_v33 *>(host)->space(AS_PROGRAM).write_byte(a, v); };
+		bus.write16 = [](void *host, uint32_t a, uint16_t v) { static_cast<decompiled_v33 *>(host)->space(AS_PROGRAM).write_word(a, v); };
+		bus.in8 = [](void *host, uint16_t p) { return static_cast<decompiled_v33 *>(host)->space(AS_IO).read_byte(p); };
+		bus.in16 = [](void *host, uint16_t p) { return static_cast<decompiled_v33 *>(host)->space(AS_IO).read_word(p); };
+		bus.out8 = [](void *host, uint16_t p, uint8_t v) { static_cast<decompiled_v33 *>(host)->space(AS_IO).write_byte(p, v); };
+		bus.out16 = [](void *host, uint16_t p, uint16_t v) { static_cast<decompiled_v33 *>(host)->space(AS_IO).write_word(p, v); };
+		bus.acknowledge = [](void *host) { return static_cast<decompiled_v33 *>(host)->standard_irq_callback(0, 0); };
+		bus.failed = [](void *, const char *what, uint32_t address) {
+			std::fprintf(stderr, "m92ref_c: %s at %05X\n", what, address);
+		};
+		v33_program_attach(&bus, m_icountptr, work_ram, rom, rom_size);
+	}
+
+protected:
+	void device_reset() override { v33_device::device_reset(); v33_program_reset(); }
+	void execute_run() override { v33_program_execute(); }
+	void execute_set_input(int line, int state) override
+	{
+		if (line == 0)
+			v33_program_set_irq_line(state != CLEAR_LINE);
+		else if (line == INPUT_LINE_NMI)
+			v33_program_set_nmi_line(state != CLEAR_LINE);
+	}
+};
+using main_cpu = decompiled_v33;
 #else
 using main_cpu = v33_device;
 #endif
@@ -885,6 +931,8 @@ struct board
 		main.start();
 #ifdef NBB_TRANSLATED
 		main.attach_runtime();
+#elif defined(NBB_DECOMPILED)
+		main.attach_runtime(reinterpret_cast<u8 *>(work_ram.data()), rom.data(), rom.size());
 #endif
 		sound.start();
 		pic.start();
@@ -902,6 +950,13 @@ struct board
 		main_sp = [this]() { return u32(main.c.r[V33_SP]); };
 		main_ss = [this]() { return u32(main.c.r[V33_SS]); };
 		main_ds = [this]() { return u32(main.c.r[V33_DS0]); };
+#elif defined(NBB_DECOMPILED)
+		// (the C has no PS:IP: the address of the block it runs, as segment 0's offsets and above)
+		main_ps = [this]() { return u32(v33_program_address() >> 4 & 0xf000); };
+		main_ip = [this]() { return u32(v33_program_address() & 0xffff); };
+		main_sp = [this]() { return u32(0); };
+		main_ss = [this]() { return u32(0xe000); };
+		main_ds = [this]() { return u32(ds0); };
 #else
 		main_ps = main.state_reader(NEC_PS);
 		main_ip = main.state_reader(NEC_PC);
@@ -1034,7 +1089,7 @@ struct board
 	{
 		u64 h = 0xcbf29ce484222325ULL;
 		h = fnv(h, work_ram.data(), 0x3f00);
-		h = fnv(h, work_ram.data() + 0x2000, work_ram.size() * 2 - 0x4000);
+		h = fnv(h, work_ram.data() + 0x2000, 0xff00 - 0x4000);
 		h = fnv(h, vram.data(), vram.size() * 2);
 		h = fnv(h, spriteram_buffer.data(), spriteram_buffer.size() * 2);
 		h = fnv(h, palette.data(), palette.size() * 2);
@@ -1199,7 +1254,7 @@ int main(int argc, char **argv)
 				return 2;
 			}
 			block_timing = timing == "blocks";
-#ifndef NBB_TRANSLATED
+#if !defined(NBB_TRANSLATED) && !defined(NBB_DECOMPILED)
 			if (block_timing) {
 				std::fprintf(stderr, "--timing blocks: build/m92ref_x's (the translated program's runtime) only\n");
 				return 2;
@@ -1218,6 +1273,8 @@ int main(int argc, char **argv)
 		m.start(regions);
 #ifdef NBB_TRANSLATED
 		m.main.c.block_timing = block_timing;
+#elif defined(NBB_DECOMPILED)
+		(void)block_timing;    // (the C's own: blocks)
 #endif
 		if (trail)
 			m.recent.assign(trail, 0);

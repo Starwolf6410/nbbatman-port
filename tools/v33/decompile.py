@@ -2,35 +2,59 @@
 Name:        decompile.py
 Description: decompiles the main program (the V33's) into readable C, one C function per original function
 
-Usage: python tools/v33/decompile.py [ROM set] --check
+Usage: python tools/v33/decompile.py [ROM set] [--check] [--out DIR] [--timing FILE]
   --check     build every function's IR (tools/v33/function.py), run the core's stack pass, data flow and
               signatures over the program, and report what does not go through, without writing anything
+  --out       where to write the C: game.h, main_NN.c, handlers.c (build/src by default)
+  --timing    where to write the time of the instructions for the runtime (build/generated/v33_timing.c: the
+              ROM's, never committed)
 
 The program goes through the decompiler of the shared core (tools/core/decompiler) with the V33's profile
 (PROFILE): its registers as the passes keep them (AW CW DW BW BP IX IY and the data segments DS1 DS0: SP is the
-stack's, PS the function's own segment, SS the work RAM's), its flags but I and T (the runtime's), and the effect
-where interrupts may run (v33_block: where every block starts).
+stack's, PS the function's own segment, SS the work RAM's), its flags but I and T (the runtime's), and the effects
+where interrupts may run (v33_block, where every block starts, and v33_repeat, where a REP instruction's pass
+does). DS0, the current task's segment, is a global variable (signatures.CONTEXT).
 """
 import argparse
+import importlib.util
+import re
 import sys
+import time
 from collections import Counter
 from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(TOOLS), str(TOOLS / "v33"), str(TOOLS / "core")]
+# the core's modules first (its disassemble, decompile...), then this repository's V33 frontend
+sys.path[:0] = [str(TOOLS / "core"), str(TOOLS / "v33"), str(TOOLS)]
 
-import disassemble  # noqa: E402
+import game_profile  # noqa: E402,F401  (the game's: its root, its ROM set)
 import function as functions  # noqa: E402
 import lift as v33  # noqa: E402
+import v33_emit  # noqa: E402
+import disassemble as core_disassemble  # noqa: E402
+from decompile import call_results, grouped_prototypes, source_files, write_sources  # noqa: E402
+from decompiler import cleanup  # noqa: E402
 from decompiler import cpu  # noqa: E402
 from decompiler import dataflow  # noqa: E402
+from decompiler import emit  # noqa: E402
+from decompiler import expressions  # noqa: E402
+from decompiler import knownbits  # noqa: E402
+from decompiler import memory  # noqa: E402
+from decompiler import pointers  # noqa: E402
+from decompiler import conditions  # noqa: E402
 from decompiler import preserved  # noqa: E402
 from decompiler import signatures  # noqa: E402
 from decompiler import stack  # noqa: E402
+from decompiler import structure  # noqa: E402
 from v60 import ir  # noqa: E402
 
+# the game's static analysis (tools/disassemble.py: the core has a module of that name)
+_spec = importlib.util.spec_from_file_location("nbb_disassemble", TOOLS / "disassemble.py")
+disassemble = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(disassemble)
+
 ROOT = TOOLS.parent
-KEPT = (v33.AW, v33.CW, v33.DW, v33.BW, v33.BP, v33.IX, v33.IY, v33.DS1, v33.DS0)
+KEPT = (v33.AW, v33.CW, v33.DW, v33.BW, v33.BP, v33.IX, v33.IY, v33.DS1, v33.SS, v33.DS0)
 PROFILE = cpu.Profile(
     name="v33",
     registers=KEPT,
@@ -38,7 +62,7 @@ PROFILE = cpu.Profile(
     address_bits=16,
     flags=("cy", "p", "ac", "z", "s", "ov", "d"),
     return_address_bytes=2,
-    interrupt_effects=(functions.BLOCK,),
+    interrupt_effects=(functions.BLOCK, functions.REPEAT),
     result_register=None,
     register_bits={index: 16 for index in KEPT},
     register_names={index: v33.REGISTER_NAMES[index] for index in range(12)},
@@ -52,7 +76,7 @@ PROFILE = cpu.Profile(
 def configure():
     cpu.use(PROFILE)
     dataflow.HANDLER_SLOTS = (None,)
-    signatures.CONTEXT = ()
+    signatures.CONTEXT = (v33.DS0,)    # the current task's segment: a task's exit leaves it for the scheduler
     signatures.SCRATCH_CONTEXT = {}
     signatures.CONSTANT = {}
 
@@ -86,6 +110,24 @@ def name(variable):
     if variable[0] == "f":
         return variable[1]
     return str(variable)
+
+
+def analyse(program, built):
+    """Stack slots, preserved registers and the data flow summaries, in place."""
+    for function in built.values():
+        stack.analyse(function)
+    handlers = [entry for entry in program.handlers if entry in built]
+    flow = dataflow.Program(built, Analysis(), handlers, signatures.CONTEXT)
+    flow.solve()
+    while sum(len(preserved.analyse(function, flow.call_writes, context=signatures.CONTEXT))
+              for function in built.values()):
+        flow.solve()
+    changed = sum(conditions.recover(function, flow) for function in built.values())
+    if changed:
+        flow.reset()
+        flow.solve()
+    flow.conditions_recovered = changed
+    return flow
 
 
 def check(program):
@@ -127,16 +169,208 @@ def check(program):
     return 0
 
 
+CREATED = "18-12-2026"
+NAMES = ROOT / "names.txt"    # the C's names (the core's var, table, struct and field lines), once there are some
+
+
+def file_header(name, description):
+    return ("/**\n"
+            f" *    Name:        {name}\n"
+            f" *    Description: {description}\n"
+            f" *    Created:     {CREATED}\n"
+            f" *    Modified:    {time.strftime('%d-%m-%Y')}\n"
+            " *\n"
+            " *    Ninja Baseball Bat Man: the main program (the V33's) decompiled into C by tools/v33/decompile.py.\n"
+            " */\n")
+
+
+def load_names():
+    path = NAMES if NAMES.exists() else ROOT / "build" / "decompile" / "names.txt"
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("")
+    return core_disassemble.load_names(path, {name: index for index, name in enumerate(v33.REGISTER_NAMES)}), path
+
+
+def write_c(program, out_dir):
+    built, failures = build_functions(program)
+    if failures:
+        raise SystemExit(f"{len(failures)} functions do not lift, the first: {failures[0][0]:05X} {failures[0][1]}")
+    flow = analyse(program, built)
+    found = signatures.compute(flow)
+    names = {entry: function.name for entry, function in built.items()}
+    before = sum(len(block.statements) for function in built.values() for block in function.blocks.values())
+    arguments = {}
+    for entry, signature in found.items():
+        registers = {value[1] for value in signature.params - signature.results if value[0] == "r"}
+        returned = next(iter(signature.results)) if len(signature.results) == 1 else None
+        if returned is not None and returned[0] == "r" and returned in signature.params:
+            registers.add(returned[1])
+        arguments[entry] = registers
+    whole = set()
+    live_after, live_at_start = {}, {}
+    for entry, function in built.items():
+        expressions.drop_repacks(function, flow)
+        after, start = cleanup.eliminate(flow, function, found[entry].results, signatures.CONTEXT, arguments)
+        expressions.tidy(function, flow, after, whole)
+        results_of_calls = call_results(function, found, flow)
+        if expressions.propagate_constants(function, results_of_calls, signatures.CONTEXT) \
+                | expressions.fold_kept_constants(function, results_of_calls, signatures.CONTEXT):
+            after, start = cleanup.eliminate(flow, function, found[entry].results, signatures.CONTEXT, arguments)
+            expressions.tidy(function, flow, after, whole)
+        if expressions.inline_registers(function, flow, after, whole):
+            expressions.simplify_function(function)
+        knownbits.simplify(function, found[entry], signatures.CONTEXT, results_of_calls)
+        expressions.simplify_function(function)
+        live_after[entry] = after
+        live_at_start[entry] = start
+
+    known, names_path = load_names()
+    v33_emit.use_memory_map(known)
+    emit.use_memory_map(known, {}) if hasattr(emit, "use_memory_map") else None
+    typing = pointers.Program(built, flow, found,
+                              {entry: call_results(function, found, flow) for entry, function in built.items()},
+                              signatures.CONTEXT, known.targets, {}, {})
+    fields, accesses = typing.run()
+    for entry, function in built.items():
+        structure.keep_noted(function, (live_after[entry], fields[entry]))
+    through = [(hit[1], hit[2]) for found_fields in fields.values() for hit in found_fields.values()
+               if hit[0] == "global"]
+    named = memory.Memory(known, memory.accesses_of(built.values()) + through, {})
+    always = {entry: set(summary.always) for entry, summary in flow.summaries.items()}
+    emitter = v33_emit.V33Emitter(built, found, names, named, always, pointers.Layouts(accesses, known),
+                                  signatures.CONTEXT)
+    emitter.writes = {entry: set(summary.writes) for entry, summary in flow.summaries.items()}
+    emitter.param_pointers = {}
+    emitter.flow = flow
+    emitter.data_labels = {}
+    emitter.code_labels = {}
+    emitter.comments = {}
+    emitter.param_names, emitter.result_names, emitter.handbacks, emitter.page_handbacks = {}, {}, {}, set()
+    emitter.local_sites, emitter.local_names = {}, {}
+    for entry, function in built.items():
+        structure.split_loop_entries(function, (live_after[entry], fields[entry]))
+    writers = {entry: v33_emit.V33Writer(emitter, function, live_after[entry], fields[entry], live_at_start[entry])
+               for entry, function in built.items()}
+    texts, problems = {}, []
+    for entry, writer in writers.items():
+        try:
+            texts[entry] = writer.write()
+        except Exception as problem:    # (every function's, to see them all at once)
+            problems.append((entry, f"{type(problem).__name__}: {problem}"))
+    emitter.shared_results = emit.shared_results(texts.values())
+    for entry in texts:
+        if emitter.shared_results.get(emitter.names.get(entry)):
+            texts[entry] = writers[entry].write()
+    if problems:
+        kinds = Counter(problem.split(":")[0] for _, problem in problems)
+        print("problems: " + ", ".join(f"{kind} {count}" for kind, count in kinds.most_common()))
+        for entry, problem in problems[:30]:
+            print(f"  {entry:05X} {names[entry]:<16} {problem[:220]}")
+        raise SystemExit(f"{len(problems)} functions could not be written")
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    entries = sorted(built)
+    files = source_files(names_path, entries, lambda entry: entry, "main_{number:02}",
+                         "the main program's functions, part {number:02} (in the order of their addresses)")
+    prototypes = grouped_prototypes(files, emitter.prototype)
+    emitter.layouts.drop_unread(texts.values())
+    header = (file_header("game.h", "the main program's variables, structures and functions")
+              + "#ifndef NBBATMAN_GAME_H\n#define NBBATMAN_GAME_H\n\n#include \"v33/program.h\"\n\n"
+              + "\n".join(named.declarations()) + "\n\n/* the main program's structures */\n"
+              + "\n".join(emitter.layouts.declarations()) + "\n\n"
+              + "\n".join(prototypes) + "\n\n#endif\n")
+    (out_dir / "game.h").write_text(header, encoding="ascii")
+    write_sources(out_dir, files, texts, "game.h", header=file_header)
+    write_handlers(program, out_dir / "handlers.c", header)
+    left = sum(len(block.statements) for function in built.values() for block in function.blocks.values())
+    gotos = sum(text.count("goto ") for text in texts.values())
+    print(f"functions:  {len(entries)} in {out_dir}")
+    print(f"statements: {left} ({before - left} dead ones removed)")
+    print(f"branches:   {flow.conditions_recovered} now compare values instead of flags")
+    print(f"gotos:      {gotos}")
+    return 0
+
+
+def write_handlers(program, path, header):
+    """handlers.c: the interrupt handlers by their address (the runtime calls them where it takes an
+    interrupt), and the program's start (the reset's jump at 0xFFFF0 goes to it)."""
+    resets = [entry for entry, name in program.names.items() if name == "reset"]
+    if len(resets) != 1:
+        raise SystemExit("write_handlers: no single function named reset")
+    lines = [file_header("handlers.c", "the interrupt handlers by their address, and the program's start"),
+             '#include "game.h"', "", "v33_handler v33_program_handler(uint32_t address)", "{",
+             "\tswitch (address) {"]
+    for entry in sorted(program.handlers):
+        # (the handlers of vectors the game never raises that are code it calls too, the boot's: not a handler)
+        if entry in program.runtime or f"void {program.names[entry]}(void);" not in header:
+            continue
+        lines += [f"\tcase 0x{entry:05X}u:", f"\t\treturn {program.names[entry]};"]
+    lines += ["\tdefault:", "\t\treturn NULL;", "\t}", "}", "", "void v33_program_main(void)", "{",
+              f"\t{program.names[resets[0]]}();", "}", ""]
+    path.write_text("\n".join(lines), encoding="ascii")
+
+
+def write_timing(program, path):
+    """v33_timing.c (build/generated: the ROM's, never committed): each instruction's length, MAME's cycles for
+    it (those that depend on values come from the C, v33_cycles; MAME's odd-address counts, CLKW and CLKM, are
+    the even ones, as the program's words are), and what it does to the queue, the interrupts and the blocks,
+    for the runtime to charge each block as m92ref_x --timing blocks does."""
+    rows = []
+    for address in sorted(program.instructions):
+        instruction = program.instructions[address]
+        lifted = program.lifted(address)
+        cycles, flags = 0, 0
+        for statement in lifted.statements:
+            if isinstance(statement, ir.Effect) and statement.name == "clk":
+                value = statement.args[0]
+                if lifted.repeat is not None:
+                    flags |= 8
+                elif isinstance(value, ir.Const):
+                    cycles += value.value
+                elif functions.Rewriter.parity_only(value):
+                    cycles += value.args[2].value
+                else:
+                    flags |= 1
+        if lifted.repeat is not None:
+            cycles = lifted.repeat.entry
+            flags |= 8
+        if lifted.empties_queue:
+            flags |= 2
+        if lifted.exit.kind == "interrupt" and lifted.exit.condition is None:
+            # BRK: the entry's i_pushf (CLK 3) and its emptied queue (the C calls the handler)
+            cycles += 3
+            flags |= 2
+        if lifted.holds_interrupts:
+            flags |= 4
+        if program.ends_block(address):
+            flags |= 16
+        if address in program.leaders:
+            flags |= 32
+        following = functions.linear(instruction.cs, instruction.next_ip)
+        resumed = lifted.repeat.resumed if lifted.repeat is not None else 0
+        rows.append(f"\t{{0x{address:05X}u, 0x{following:05X}u, {instruction.length}, {cycles}, {flags}, {resumed}}},")
+    lines = ["/* The time of the main program's instructions, from the ROM set by tools/v33/decompile.py.",
+             "   Never to be committed or distributed. */", '#include "v33/program.h"', "",
+             "const struct v33_time v33_times[] = {"] + rows + [
+             "};", "const size_t v33_time_count = sizeof(v33_times) / sizeof(v33_times[0]);", ""]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines), encoding="ascii")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("source", nargs="?", default=str(ROOT / "rom"))
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--out", default=str(ROOT / "build" / "src"))
+    parser.add_argument("--timing", default=str(ROOT / "build" / "generated" / "v33_timing.c"))
     args = parser.parse_args()
     configure()
     program = load_program(args.source)
+    write_timing(program, Path(args.timing))
     if args.check:
         return check(program)
-    raise SystemExit("only --check so far")
+    return write_c(program, Path(args.out))
 
 
 if __name__ == "__main__":
