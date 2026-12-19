@@ -1609,6 +1609,9 @@ uint32_t sub_0041C(uint16_t bw, uint32_t direction)
 			case 0x01287Au:
 				sub_1287A(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
 				break;
+			case 0x0128CDu:
+				sub_128CD(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
 			case 0x0128DFu:
 				sub_128DF(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
 				break;
@@ -2137,6 +2140,9 @@ uint32_t sub_0041C(uint16_t bw, uint32_t direction)
 			case 0x016A0Du:
 				sub_16A0D(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
 				break;
+			case 0x016A60u:
+				sub_16A60(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
 			case 0x016A6Cu:
 				sub_16A6C(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
 				break;
@@ -2632,6 +2638,9 @@ uint32_t sub_0041C(uint16_t bw, uint32_t direction)
 			case 0x01A973u:
 				sub_1A973(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
 				break;
+			case 0x01A9CBu:
+				sub_1A9CB(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
 			case 0x01A9D7u:
 				sub_1A9D7(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
 				break;
@@ -3087,6 +3096,9 @@ uint32_t sub_0041C(uint16_t bw, uint32_t direction)
 				break;
 			case 0x01E137u:
 				sub_1E137(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x01E191u:
+				sub_1E191(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
 				break;
 			case 0x01E19Du:
 				sub_1E19D(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
@@ -9451,6 +9463,12 @@ uint32_t sub_0041C(uint16_t bw, uint32_t direction)
 			case 0x054E8Du:
 				sub_54E8D(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
 				break;
+			case 0x054F4Fu:
+				sub_54F4F(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x054FA5u:
+				sub_54FA5(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
 			case 0x054FEEu:
 				sub_54FEE(&aw, &ds1);
 				break;
@@ -9886,9 +9904,6 @@ uint32_t sub_0041C(uint16_t bw, uint32_t direction)
 			case 0x060FD5u:
 				sub_60FD5(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
 				break;
-			case 0x061000u:
-				sub_61000(&aw, &ix);
-				break;
 			case 0x061010u:
 				sub_61010(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
 				break;
@@ -10110,9 +10125,6 @@ uint32_t sub_0041C(uint16_t bw, uint32_t direction)
 				break;
 			case 0x0628CAu:
 				sub_628CA(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy);
-				break;
-			case 0x0628CDu:
-				sub_628CD(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy);
 				break;
 			case 0x0628FEu:
 				sub_628FE(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);

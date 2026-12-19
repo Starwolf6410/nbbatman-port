@@ -30,7 +30,8 @@ the game.
    - immediates: MOV WORD [0], IP (and [2], CS), through DS1 for a task it starts, through [BP+0] for a new
      task's block, and any far pointer MOV [D], IP / MOV [D+2], CS a task keeps to copy into [0] later;
    - tables in the code's segment: LDEA IX, [IX+TABLE]; MOV AW, PS:[IX]; CMP AW, -1; MOV [0], AW (a table runs to
-     the next one), and far pointers a new task copies (ADD BW, TABLE ... MOV [BP+0], AW; MOV [BP+2], AW);
+     the next one; far pointers where MOV AW, PS:[IX+2]; MOV [2], AW follow), and far pointers a new task
+     copies (ADD BW, TABLE ... MOV [BP+0], AW; MOV [BP+2], AW);
    - the scripts: 0000:399F starts a script that 0000:39E5 interprets, op by op (`script_records`); its op 8
      calls far through the script and its ops 6 and 7 write the task's resume point;
    - the spawner (the task at 0000:A06F) reads lists (`spawner_records`, from its [90h], [92h] or the table at
@@ -45,7 +46,8 @@ the game.
      gives [90h]-[96h]), for its calls through those variables; 0000:E761's records (its [90h], set just
      before), each a new task and a near call; the players' tasks, from a table that a table of tables picks
      (`nested_far_tables`); the far tables MOV BW, TABLE names before a BR FAR PS:[BW+IX]; a script's op 6 that
-     writes a task variable other than its resume point; a near call or jump through a table (CALL WORD
+     writes a task variable other than its resume point, and, for [90h]-[9Eh], every op 6 in the segment that
+     writes one near targets known already (parts of scripts only a jump inside them reaches); a near call or jump through a table (CALL WORD
      PS:[IX+TABLE], or ADD BW, TABLE before CALL WORD PS:[BW]) with targets known already, to the next table
      its segment reads that way, near those;
      a global's near pointer (CALL WORD SS:[D]) from the immediates written to it;
@@ -59,10 +61,10 @@ the game.
    so one that starts inside another instruction is dropped and the analysis run again without it, and the
    analysis checks that no byte decodes as two instructions. With the reference's traces of 9 plays (a scripted
    game into stage 1's second part, and eight random 30,000-frame games with each character and continues) the
-   analysis finds 66,296 instructions, all 33,374 the game ran in them, and 3,449 resume points; 134 random
+   analysis finds 66,370 instructions, all 33,374 the game ran in them, and 3,453 resume points; 150 random
    games of 30,000 frames on the C board found what the rules above now cover, and the last 13 of them run to
-   the end. Eight near calls through a task variable its code computes (4000:A14D and six more in 4000:A1xx-AB43,
-   5000:4DEA) have no target or one only, and a script the analysis does not reach gives 5000:4DEA another. An
+   the end. Seven near calls through a task variable its code computes (4000:A14D and six more in 4000:A1xx-AB43)
+   have no target. An
    indirect jump or call that no trace and no rule gives a target is still written, with none. The decompiled
    C stops loudly at a target it does not have (`v33_invalid_jump`, with the address and the block before it);
    the app shows that address on the screen and stops the CPU, rather than the game going on with a task that

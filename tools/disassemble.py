@@ -299,7 +299,8 @@ def task_tables(analysis, limit=16):
     (8D B4 table, 2E 8B 04) or MOV AW, PS:[BW+TABLE] (2E 8B 87 table), then CMP AW, -1; BE; MOV [0], AW (A3 00
     00): an entry of -1 leaves the resume point as it is. The tables' lengths are not in the code: a table runs
     to the next table of its segment (they lie side by side), at most 'limit' words, and stops before its first
-    word that is neither -1 nor a resume point that reads as code (plausible)."""
+    word that is neither -1 nor a resume point that reads as code (plausible). Where MOV AW, PS:[IX+2]; MOV [2],
+    AW follow, the entries are far pointers, 4 bytes each."""
     tables = set()
     for address in sorted(analysis.instructions):
         instruction = analysis.instructions[address]
@@ -321,23 +322,31 @@ def task_tables(analysis, limit=16):
         store = analysis.instructions.get(address + len(raw) + len(compare.bytes) + 2)
         if skip is None or skip.bytes[0] != 0x74 or store is None or store.bytes != b"\xA3\x00\x00":
             continue
-        tables.add((instruction.cs, table))
+        # a far table: MOV AW, PS:[IX+2]; MOV [2], AW after it (2E 8B 44 02, A3 02 00), 4-byte entries
+        segment = analysis.instructions.get(address + len(raw) + len(compare.bytes) + 2 + len(store.bytes))
+        far = segment is not None and segment.bytes in (b"\x2E\x8B\x44\x02", b"\x2E\x8B\x87" + bytes(
+            [(table + 2) & 0xFF, (table + 2) >> 8]))
+        tables.add((instruction.cs, table, far))
     found = set()
-    for cs, table in tables:
-        following = [other for other_cs, other in tables if other_cs == cs and other > table]
-        end = min(following + [table + 2 * limit])
-        for offset in range(table, end - 1, 2):
+    for cs, table, far in tables:
+        following = [other for other_cs, other, _ in tables if other_cs == cs and other > table]
+        size = 4 if far else 2
+        end = min(following + [table + size * limit])
+        for offset in range(table, end - 1, size):
             entry = (cs * 16 + offset) & 0xFFFFF
             if entry in analysis.instructions:
                 break    # (code after the table)
             ip = analysis.read(entry) | analysis.read(entry + 1) << 8
             if ip == 0xFFFF:
                 continue
-            target = (cs * 16 + ip) & 0xFFFFF
-            if not analysis.is_rom(target) or analysis.bank[0] <= target < analysis.bank[1] or \
-                    not plausible(analysis, cs, ip):
+            segment = word_at(analysis, cs, offset + 2) if far else cs
+            if segment & 0x0FFF or segment > 0x7000:
                 break
-            found.add((cs, ip))
+            target = (segment * 16 + ip) & 0xFFFFF
+            if not analysis.is_rom(target) or analysis.bank[0] <= target < analysis.bank[1] or \
+                    not plausible(analysis, segment, ip):
+                break
+            found.add((segment, ip))
     return found
 
 
@@ -832,10 +841,11 @@ def task_jumps(analysis, window=0x40):
     return found
 
 
-def variable_calls(analysis):
+def variable_calls(analysis, near=0x100):
     """A near call or jump through a task's variable, CALL / BR WORD [D] (FF 16 d, FF 26 d), or a global's
     (SS:[D]): the IPs the code of its segment writes there with immediates (MOV WORD [D], IP: C7 06 d ip, through
-    DS1 too, or SS) or a record hands the task, where they read as code. {(cs, ip) of the call: {(cs, ip) targets}}."""
+    DS1 too, or SS) or a record hands the task, and a script's op 6 that writes it within 'near' bytes of those,
+    where they read as code. {(cs, ip) of the call: {(cs, ip) targets}}."""
     writes = {}
     for address, instruction in analysis.instructions.items():
         raw = instruction.bytes
@@ -854,7 +864,20 @@ def variable_calls(analysis):
         if len(raw) != 4 or raw[0] != 0xFF or raw[1] not in (0x16, 0x26):
             continue
         cs, place = instruction.cs, (space, raw[2] | raw[3] << 8)
-        targets = {(cs, ip) for ip in writes.get((cs, *place), ()) if ip not in (0, 0xFFFF) and
+        known = set(writes.get((cs, *place), ()))
+        if place[0] == "task" and 0x90 <= place[1] <= 0x9E and known:
+            # a script's op 6 writes the variable too (06 ip place), from a part of a script that only a jump
+            # inside it may reach: each one in the segment, near the targets known already (for the variables
+            # records hand a task, [90h]-[9Eh])
+            low, high = min(known) - near, max(known) + near
+            base = cs * 16
+            for at in range(base, min(base + 0x10000, 0xFFFFB)):
+                if analysis.read(at) == 6 and analysis.read(at + 3) == place[1] & 0xFF and \
+                        analysis.read(at + 4) == place[1] >> 8:
+                    ip = analysis.read(at + 1) | analysis.read(at + 2) << 8
+                    if low <= ip <= high:
+                        known.add(ip)
+        targets = {(cs, ip) for ip in known if ip not in (0, 0xFFFF) and
                    analysis.is_rom((cs * 16 + ip) & 0xFFFFF) and plausible(analysis, cs, ip)}
         if targets:
             found[(cs, instruction.ip)] = targets
