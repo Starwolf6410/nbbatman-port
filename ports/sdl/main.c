@@ -21,8 +21,10 @@
  * Service mode (MENU > SERVICE MODE) is the board's DIP switch, which the game reads as it starts: the board
  * restarts (m92_board_free, m92_board_init), as it does for RESET.
  *
- * The ROM set: on iOS the app's Documents folder, which the Files app shows (On My iPhone > Bat Man); on a computer
- * the folder of the executable, the current folder or --rom PATH.
+ * The ROM set: on iOS the app's Documents folder, which the Files app shows (On My iPhone > Bat Man) once it holds
+ * a file: the app writes its instructions there ("Put nbbatman.zip here.txt"). On a computer the folder of the
+ * executable, the current folder, rom/ or --rom PATH. nbbatman.zip first, then any .zip there that holds the set,
+ * or holds it as a .zip of its own (a frontend's archive: roms/nbbatman.zip), whatever its name.
  *
  * Options (computers): --rom PATH, --fullscreen, --screenshot FILE (the picture after --frames N frames, then quit;
  * the frames as fast as they run), --coin N and --start N (a coin, the start button at frame N), --menu (opens the
@@ -102,35 +104,109 @@ static bool exists(const char *path)
 	return SDL_GetPathInfo(path, &info) && info.type == SDL_PATHTYPE_FILE;
 }
 
+#if defined(SDL_PLATFORM_IOS) || defined(NBBATMAN_DOCUMENTS_CHECK)
+/* the instructions in the app's folder: the Files app shows an app's folder only once it holds a file */
+static void write_instructions(const char *folder)
+{
+	char path[1024];
+	SDL_snprintf(path, sizeof(path), "%sPut nbbatman.zip here.txt", folder);
+	if (exists(path))
+		return;
+	static const char text[] =
+		"Ninja Baseball Bat Man\n"
+		"\n"
+		"Put MAME's nbbatman.zip (Ninja Baseball Bat Man, World) in this folder, then go back to the app.\n"
+		"A frontend's archive with roms/nbbatman.zip inside works too. Any name is fine: the app finds the\n"
+		"set's files by their checksums.\n";
+	if (!SDL_SaveFile(path, text, sizeof(text) - 1))
+		SDL_Log("%s: %s", path, SDL_GetError());
+}
+#endif
+
+/* one candidate: the set's files counted; under NBBATMAN_GAME a set that is inside an archive of its own is
+   read as well (romload) */
+static bool try_rom(struct app *app, const char *path)
+{
+	if (!exists(path))
+		return false;
+	struct romcheck_result result = romcheck_zip(path);
+	bool complete = romcheck_complete(&result);
+#ifdef NBBATMAN_GAME
+	if (!complete && !app->regions.memory) {
+		char error[256];
+		if (romload_zip(path, &app->regions, error, sizeof(error))) {
+			complete = true;
+			result.opened = true;
+			result.count = ROMCHECK_FILES;
+			for (int n = 0; n < ROMCHECK_FILES; n++)
+				result.found[n] = true;
+		}
+	}
+#endif
+	SDL_Log("%s: %d of %d files of the set%s", path, result.count, ROMCHECK_FILES, complete ? "" : " (not this one)");
+	/* the most complete so far is the one the screen tells about */
+	if (complete || !app->rom_found || result.count > app->rom.count) {
+		SDL_snprintf(app->rom_path, sizeof(app->rom_path), "%s", path);
+		app->rom = result;
+		app->rom_found = true;
+	}
+	return complete;
+}
+
+/* every .zip in FOLDER (any name: the player's may be a frontend's, or a download's) */
+static bool try_folder(struct app *app, const char *folder)
+{
+	int count = 0;
+	char **names = SDL_GlobDirectory(folder, "*.zip", SDL_GLOB_CASEINSENSITIVE, &count);
+	bool complete = false;
+	for (int n = 0; names && n < count && !complete; n++) {
+		char path[1024];
+		SDL_snprintf(path, sizeof(path), "%s%s", folder, names[n]);
+		complete = try_rom(app, path);
+	}
+	SDL_free(names);
+	return complete;
+}
+
 static void find_rom(struct app *app, const char *given)
 {
-	char candidates[4][1024];
-	int count = 0;
-	if (given)
-		SDL_snprintf(candidates[count++], sizeof(candidates[0]), "%s", given);
-#ifdef SDL_PLATFORM_IOS
-	const char *documents = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS);
-	if (documents)
-		SDL_snprintf(candidates[count++], sizeof(candidates[0]), "%snbbatman.zip", documents);
-#else
-	const char *base = SDL_GetBasePath();
-	if (base)
-		SDL_snprintf(candidates[count++], sizeof(candidates[0]), "%snbbatman.zip", base);
-	SDL_snprintf(candidates[count++], sizeof(candidates[0]), "nbbatman.zip");
-	SDL_snprintf(candidates[count++], sizeof(candidates[0]), "rom/nbbatman.zip");
-#endif
 	app->rom_found = false;
 	memset(&app->rom, 0, sizeof(app->rom));
-	for (int n = 0; n < count; n++) {
-		if (!exists(candidates[n]))
-			continue;
-		SDL_snprintf(app->rom_path, sizeof(app->rom_path), "%s", candidates[n]);
-		app->rom = romcheck_zip(candidates[n]);
-		app->rom_found = true;
-		SDL_Log("ROM set %s: %d of %d files", candidates[n], app->rom.count, ROMCHECK_FILES);
+	if (given) {
+		try_rom(app, given);
 		return;
 	}
-	SDL_Log("no nbbatman.zip found");
+#if defined(SDL_PLATFORM_IOS) || defined(NBBATMAN_DOCUMENTS_CHECK)
+	const char *documents = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS);
+	if (documents) {
+		char folder[1024];
+		const size_t length = SDL_strlen(documents);
+		SDL_snprintf(folder, sizeof(folder), "%s%s", documents,
+		             length && documents[length - 1] != '/' ? "/" : "");
+		SDL_CreateDirectory(folder);
+		write_instructions(folder);
+		char path[1024];
+		SDL_snprintf(path, sizeof(path), "%snbbatman.zip", folder);
+		if (try_rom(app, path) || try_folder(app, folder))
+			return;
+	} else
+		SDL_Log("no Documents folder: %s", SDL_GetError());
+#else
+	const char *base = SDL_GetBasePath();
+	if (base) {
+		char path[1024];
+		SDL_snprintf(path, sizeof(path), "%snbbatman.zip", base);
+		if (try_rom(app, path))
+			return;
+	}
+	if (try_rom(app, "nbbatman.zip") || try_rom(app, "rom/nbbatman.zip"))
+		return;
+	/* any other .zip beside the executable or in the current folder */
+	if ((base && try_folder(app, base)) || try_folder(app, "./") || try_folder(app, "rom/"))
+		return;
+#endif
+	if (!app->rom_found)
+		SDL_Log("no nbbatman.zip found");
 }
 
 static void layout(struct app *app)

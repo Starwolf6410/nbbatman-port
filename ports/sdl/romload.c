@@ -6,6 +6,7 @@
  *
  * The files are found by the CRC32 and the size the archive's central directory records (romcheck.c), whatever
  * their names, unpacked (stored, or deflated: zlib's raw inflate) and checked against their CRC32 once unpacked.
+ * A set inside the archive as a .zip of its own (a frontend's archive: roms/nbbatman.zip) is read there.
  * The regions (tools/nbbatman_rom.py):
  *   rom      the V33's program: a1_-l0-c (even bytes) and a1_-h0-c (odd), then a1_-l1- and a1_-h1-
  *   sound    the V35's: a1_-sl0- (even) and a1_-sh0- (odd)
@@ -90,17 +91,20 @@ static void interleave(uint8_t *out, const uint8_t *even, const uint8_t *odd, ui
 	}
 }
 
-bool romload_zip(const char *path, struct romload *out, char *error, size_t error_size)
+static bool ends_with_zip(const uint8_t *name, size_t length)
 {
-	memset(out, 0, sizeof(*out));
-	size_t size = 0;
-	uint8_t *data = read_file(path, &size);
+	if (length < 4)
+		return false;
+	const uint8_t *end = name + length - 4;
+	return end[0] == '.' && (end[1] | 0x20) == 'z' && (end[2] | 0x20) == 'i' && (end[3] | 0x20) == 'p';
+}
+
+/* the set in the .zip DATA (SIZE bytes), or in a .zip inside it (DEPTH: how far in this one is) */
+static bool load_memory(const uint8_t *data, size_t size, struct romload *out, char *error, size_t error_size,
+                        int depth)
+{
 	uint8_t *files[ROMCHECK_FILES] = {0};
 	bool ok = false;
-	if (!data) {
-		snprintf(error, error_size, "cannot read %s", path);
-		return false;
-	}
 	/* the End of Central Directory record, within the last 64 KB + 22 bytes */
 	size_t end = 0;
 	bool found_end = false;
@@ -124,11 +128,25 @@ bool romload_zip(const char *path, struct romload *out, char *error, size_t erro
 		goto done;
 	}
 	uint32_t at = directory;
+	int found = 0;
 	for (uint32_t entry = 0; entry < entries && at + 46 <= directory + directory_size; entry++) {
 		const uint8_t *record = data + at;
 		if (le32(record) != 0x02014B50)
 			break;
 		const uint32_t crc = le32(record + 16), length = le32(record + 24);
+		const uint32_t name_length = le16(record + 28);
+		if (depth == 0 && at + 46 + name_length <= directory + directory_size &&
+		    ends_with_zip(record + 46, name_length) && length > 22 && length <= 64u * 1024 * 1024) {
+			/* a .zip in the .zip: the set may be in it */
+			uint8_t *inner = malloc(length);
+			if (inner && unpack(data, size, record, inner, length) &&
+			    load_memory(inner, length, out, error, error_size, depth + 1)) {
+				free(inner);
+				ok = true;
+				goto done;
+			}
+			free(inner);
+		}
 		for (int n = 0; n < ROMCHECK_FILES; n++) {
 			if (files[n] || romcheck_set[n].crc32 != crc || romcheck_set[n].size != length)
 				continue;
@@ -141,12 +159,16 @@ bool romload_zip(const char *path, struct romload *out, char *error, size_t erro
 				snprintf(error, error_size, "%s is damaged", romcheck_set[n].name);
 				goto done;
 			}
+			found++;
 		}
 		at += 46 + le16(record + 28) + le16(record + 30) + le16(record + 32);
 	}
 	for (int n = 0; n < ROMCHECK_FILES; n++)
 		if (!files[n]) {
-			snprintf(error, error_size, "%s is missing", romcheck_set[n].name);
+			if (found)
+				snprintf(error, error_size, "%s is missing", romcheck_set[n].name);
+			else
+				snprintf(error, error_size, "no file of the set in it");
 			goto done;
 		}
 
@@ -176,6 +198,19 @@ bool romload_zip(const char *path, struct romload *out, char *error, size_t erro
 done:
 	for (int n = 0; n < ROMCHECK_FILES; n++)
 		free(files[n]);
+	return ok;
+}
+
+bool romload_zip(const char *path, struct romload *out, char *error, size_t error_size)
+{
+	memset(out, 0, sizeof(*out));
+	size_t size = 0;
+	uint8_t *data = read_file(path, &size);
+	if (!data) {
+		snprintf(error, error_size, "cannot read %s", path);
+		return false;
+	}
+	const bool ok = load_memory(data, size, out, error, error_size, 0);
 	free(data);
 	return ok;
 }

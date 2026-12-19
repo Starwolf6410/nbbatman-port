@@ -20,7 +20,8 @@ player.
    the latest [build](../../actions/workflows/build.yml) run).
 2. Install it with AltStore, SideStore or Sideloadly: they sign it with your Apple ID as they install it (with a
    free Apple ID, again every 7 days). Developer Mode must be on (Settings > Privacy & Security).
-3. Put MAME's `nbbatman.zip` in the Files app: **On My iPhone > Bat Man**, and open the app.
+3. Open the app once: its folder appears in the Files app, **On My iPhone > Bat Man**. Put MAME's `nbbatman.zip`
+   there (any name; a frontend's archive with `roms/nbbatman.zip` inside works too) and go back to the app.
 
 A release is made by GitHub Actions: on the repository's page, **Actions > build > Run workflow**, a version
 (`v0.2.0`) in its box; or a pushed tag `v*`. It builds the `.ipa` from `main` and publishes it.
@@ -63,7 +64,7 @@ A folder holding the set's `.zip`, or a frontend's archive with `roms/nbbatman.z
 | `runtime/` | the M92 board's runtime in C: the board (`m92/board.h`: memory, ports, interrupt controller, latches, screen timing, DMA, the sound chips and the sound out) on MAME's scheduler (`m92/scheduler.h`), the YM2151 (ymfm, `third_party/ymfm`), the coroutines the programs run in (`coroutine.h`), its video (`m92/video.h`: the playfields, the sprites and their priorities, partial updates, as MAME draws them), its input ports (`m92/inputs.h`), the V33 the translated program runs on (`v33/cpu.h`: MAME's execute loop, interrupts and prefetch queue), the sound CPU the translated sound program runs on (`v35/cpu.h`: MAME's V35, its internal RAM and registers, its interrupt controller), the decompiled program's (`v33/program.h`: the bus, the interrupts, the blocks' time, the tasks' exit) and the decompiled sound program's (`v35/program.h`) |
 | `src/` | the game's two programs, decompiled to C (`tools/v33/decompile.py`): no byte of the ROM, which the app reads when it runs |
 | `ports/sdl/` | the app on SDL 3: the board's frames, picture and sound, the touch controls, the ROM set's check (`romcheck.c`) and its loading (`romload.c`, zlib) |
-| `ports/ios/` | the iOS app: its CMake, Info.plist, launch screen |
+| `ports/ios/` | the iOS app: its CMake, Info.plist, launch screen, icon (`tools/make_icon.py`) |
 | `tests/` | the controls' checks |
 | `reference/` | from MAME (BSD-3-Clause, reference tools only, never in the game): the NEC disassembler as an oracle, the V33 and V35 cores in `m92ref`, the board model the decompiled program will be checked against |
 | `tools/make_regions.py` | the board's regions from a ROM set into `build/regions/`, for `m92ref` |

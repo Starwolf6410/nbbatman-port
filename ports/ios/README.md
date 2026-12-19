@@ -11,6 +11,9 @@ it.
 
 ## The screen
 
+The icon is the project's own (`tools/make_icon.py`: a baseball in a ninja's mask before a bat), nothing of
+the game's art.
+
 Landscape, full screen, edge to edge, under the notch or the Dynamic Island too. MENU > PICTURE goes through three
 shapes, and the app keeps the choice:
 
@@ -47,14 +50,16 @@ controls hide while a controller is used and come back at the next touch.
 
 ## The ROM set
 
-Put MAME's `nbbatman.zip` (Ninja Baseball Bat Man, World) itself in the app's folder:
+Put MAME's `nbbatman.zip` (Ninja Baseball Bat Man, World) in the app's folder:
 
-- on the phone, the Files app: **On My iPhone > Bat Man** (On My iPad on an iPad);
+- on the phone, the Files app: **On My iPhone > Bat Man** (On My iPad on an iPad). The folder shows once the app
+  has been opened a first time: it writes `Put nbbatman.zip here.txt` there (iOS lists an app's folder only once
+  it holds a file);
 - on a Mac, the phone in Finder: **Files > Bat Man**.
 
-The app checks its 15 files by their CRC32 when it starts and each time it comes back to the foreground until the
-game runs, then unpacks them (zlib) and starts the board. The sound plays through the device's speaker or
-headphones (48 kHz).
+Any name is fine, and a frontend's archive with `roms/nbbatman.zip` inside works too: the app looks at every
+`.zip` in its folder and finds the set's 15 files by their CRC32, when it starts and each time it comes back to the
+foreground until the game runs. The sound plays through the device's speaker or headphones (48 kHz).
 
 ## Installing
 

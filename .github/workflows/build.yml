@@ -71,9 +71,10 @@ jobs:
           plutil -lint "$plist"
           plutil -p "$plist"
           for key in CFBundleIdentifier CFBundleExecutable MinimumOSVersion UIDeviceFamily UIFileSharingEnabled \
-            LSSupportsOpeningDocumentsInPlace UILaunchStoryboardName; do
+            LSSupportsOpeningDocumentsInPlace UILaunchStoryboardName CFBundleIcons; do
             plutil -extract "$key" xml1 -o - "$plist" > /dev/null || { echo "BatMan: no $key in Info.plist"; exit 1; }
           done
+          [ -e "$app/Assets.car" ] || { echo "BatMan: no icon (Assets.car)"; exit 1; }
           lipo -info "$app/BatMan"
           otool -l "$app/BatMan" | grep -A2 LC_BUILD_VERSION | grep -Eq "platform (2|IOS)$" || { echo "BatMan: not iOS's"; exit 1; }
           unzip -l build/ios/bin/ios/BatMan.ipa
@@ -107,8 +108,9 @@ jobs:
           Ninja Baseball Bat Man for iPhone and iPad: an unsigned `BatMan.ipa`.
 
           1. Install it with AltStore, SideStore or Sideloadly (they sign it with your Apple ID as they install it).
-          2. Put MAME's `nbbatman.zip` (World) in the Files app: **On My iPhone > Bat Man**.
-          3. Open the app.
+          2. Open the app once: its folder appears in the Files app, **On My iPhone > Bat Man**.
+          3. Put MAME's `nbbatman.zip` (World) there (any name; a frontend's archive with roms/nbbatman.zip inside
+             works too) and go back to the app.
 
           The app contains no game data: the graphics, the sound and the game's data come from your own ROM set.
           NOTES
