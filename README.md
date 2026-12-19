@@ -5,13 +5,22 @@ the way [outrunners-port](https://github.com/cheviman/outrunners-port) is: the g
 readable C with the shared [arcade-decomp](https://github.com/cheviman/arcade-decomp) core (`tools/core`), checked
 frame by frame against MAME, on a native runtime for the Irem M92 board.
 
-**This repository contains no game data.** You bring your own ROM set (MAME's `nbbatman`, World), and the game
-takes its graphics and sound out of it on the device. The iOS app is the same for every player and never carries
-anything of the game.
+**This repository contains no game data.** It holds the game's programs as decompiled C (`src/`), as
+outrunners-port does, and no byte of the ROMs: you bring your own ROM set (MAME's `nbbatman`, World), and the game
+takes its graphics, its sound and its programs' data out of it on the device. The iOS app is the same for every
+player.
 
 > **Status: the game runs.** Both programs decompiled to C, on the M92 board in C, with its picture, its sound and
-> the touch controls, in the app on computers (built and run on Linux). The iOS app is written but not yet built on
-> a Mac nor run on an iPhone. Names and types in the C are still to come. See [docs/PLAN.md](docs/PLAN.md).
+> the touch controls. GitHub's machines build the unsigned iOS app on every push. Names and types in the C are
+> still to come. See [docs/PLAN.md](docs/PLAN.md).
+
+## Installing on an iPhone or iPad (no Mac needed)
+
+1. Download `BatMan.ipa` from the [releases](../../releases) (or, between releases, the `batman-ios` artifact of
+   the latest [build](../../actions/workflows/build.yml) run).
+2. Install it with AltStore, SideStore or Sideloadly: they sign it with your Apple ID as they install it (with a
+   free Apple ID, again every 7 days). Developer Mode must be on (Settings > Privacy & Security).
+3. Put MAME's `nbbatman.zip` in the Files app: **On My iPhone > Bat Man**, and open the app.
 
 ## The iOS app ([ports/ios](ports/ios/README.md))
 
@@ -49,6 +58,7 @@ A folder holding the set's `.zip`, or a frontend's archive with `roms/nbbatman.z
 | `tools/disassemble_sound.py`, `sound_symbols.txt` | the sound program's (the V35's) static analysis; its dispatcher's tables |
 | `tools/traces_to_symbols.py` | the reference's traces (`m92ref --jumps`) into `symbols.txt`: the indirect jumps' and calls' targets |
 | `runtime/` | the M92 board's runtime in C: the board (`m92/board.h`: memory, ports, interrupt controller, latches, screen timing, DMA, the sound chips and the sound out) on MAME's scheduler (`m92/scheduler.h`), the YM2151 (ymfm, `third_party/ymfm`), the coroutines the programs run in (`coroutine.h`), its video (`m92/video.h`: the playfields, the sprites and their priorities, partial updates, as MAME draws them), its input ports (`m92/inputs.h`), the V33 the translated program runs on (`v33/cpu.h`: MAME's execute loop, interrupts and prefetch queue), the sound CPU the translated sound program runs on (`v35/cpu.h`: MAME's V35, its internal RAM and registers, its interrupt controller), the decompiled program's (`v33/program.h`: the bus, the interrupts, the blocks' time, the tasks' exit) and the decompiled sound program's (`v35/program.h`) |
+| `src/` | the game's two programs, decompiled to C (`tools/v33/decompile.py`): no byte of the ROM, which the app reads when it runs |
 | `ports/sdl/` | the app on SDL 3: the board's frames, picture and sound, the touch controls, the ROM set's check (`romcheck.c`) and its loading (`romload.c`, zlib) |
 | `ports/ios/` | the iOS app: its CMake, Info.plist, launch screen |
 | `tests/` | the controls' checks |
@@ -57,21 +67,24 @@ A folder holding the set's `.zip`, or a frontend's archive with `roms/nbbatman.z
 
 ## Building the game
 
-The game's C is written from your ROM set, on your computer, and stays there (`build/` is never committed): the
-decompiler (Python 3, the `tools/core` submodule) writes the programs into `build/src` and their blocks' timing
-into `build/generated`, and CMake builds them in with the board. Without them the app is built all the same and
-says that the game's C is missing.
+The game's C is in `src/` (the programs, `src/sound` the sound program's, `src/timing` their blocks' timing), and
+CMake builds it in with the board; no ROM set is needed to build, only to play.
 
 ```bash
-git submodule update --init
-python tools/v33/decompile.py path/to/nbbatman.zip              # the main program: build/src, build/generated
-python tools/v33/decompile.py path/to/nbbatman.zip --chip v35   # the sound program: build/src/sound
 cmake -S . -B build/sdl -DCMAKE_BUILD_TYPE=Release && cmake --build build/sdl
 ctest --test-dir build/sdl
 build/sdl/bin/BatMan --rom path/to/nbbatman.zip
 ```
 
-The iOS app the same way, the C written first (ports/ios/README.md). Options: `--fullscreen`, `--picture
+`src/` is the decompiler's (Python 3, the `tools/core` submodule), from the ROM set; to write it again:
+
+```bash
+git submodule update --init
+python tools/v33/decompile.py path/to/nbbatman.zip              # the main program: src, src/timing
+python tools/v33/decompile.py path/to/nbbatman.zip --chip v35   # the sound program: src/sound
+```
+
+The iOS app: ports/ios/README.md. The app's options: `--fullscreen`, `--picture
 full|4:3|wide`, `--screenshot FILE --frames N` (the picture after N frames, run as fast as they go), `--coin N`,
 `--start N`, `--menu`.
 
@@ -123,8 +136,8 @@ python reference/compare_states.py build/x.hash build/blocks.hash
 The decompiled C on the board, against that, frame by frame:
 
 ```bash
-python tools/v33/decompile.py path/to/nbbatman.zip    # the C into build/src, its timing into build/generated
-reference/build.sh                                    # now builds build/m92ref_c too (DECOMPILED=dir for another)
+python tools/v33/decompile.py path/to/nbbatman.zip    # the C into src, its timing into src/timing
+reference/build.sh                                    # now builds build/m92ref_c too (DECOMPILED=dir, TIMING=dir for others)
 build/m92ref_c --frames 4000 --hashes build/c.hash
 python reference/compare_states.py build/blocks.hash build/c.hash
 ```
@@ -132,7 +145,7 @@ python reference/compare_states.py build/blocks.hash build/c.hash
 The sound program the same way (`build/m92ref_sc`: the decompiled sound program, MAME's V33):
 
 ```bash
-python tools/v33/decompile.py path/to/nbbatman.zip --chip v35    # build/src/sound, build/generated/v35_timing.c
+python tools/v33/decompile.py path/to/nbbatman.zip --chip v35    # src/sound, src/timing/v35_timing.c
 reference/build.sh                                    # now builds build/m92ref_sc too
 build/m92ref_s --sound-timing blocks --frames 4000 --hashes build/sound_blocks.hash
 build/m92ref_sc --frames 4000 --hashes build/sc.hash
@@ -155,7 +168,7 @@ The board in C (`runtime/src/m92/board.c`) with both decompiled programs, agains
 `--margin M`: the WIDE picture's pixels at each side, in `--video-shots`):
 
 ```bash
-reference/build.sh                                    # builds build/board_run and build/m92ref_cs from build/src
+reference/build.sh                                    # builds build/board_run and build/m92ref_cs from src
 build/board_run --frames 4000 --hashes build/board.hash --audio build/sound.f32   # 48 kHz mono float
 build/m92ref_cs --frames 4000 --hashes build/cs.hash
 cmp build/board.hash build/cs.hash

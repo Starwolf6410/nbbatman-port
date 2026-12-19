@@ -4,10 +4,10 @@ The game for iPhone and iPad as an `.ipa`. **The app carries nothing of the game
 device, so the `.ipa` is the same for every player, and it is never on the App Store (the game is Irem's, the player
 brings the ROM set).
 
-The game is the decompiled C on the M92 board in C (the repository's README), built into the app from the C that
-the decompiler writes from **your** ROM set on your Mac: that C is the game's, so it is never in the repository,
-and an `.ipa` built with it is for your own devices only. Built without it, the app checks the ROM set and shows
-the board's input ports as the controls set them, so the controls can be tried on a device.
+The game is the decompiled C (`src/`) on the M92 board in C; the app takes the graphics, the sound and the
+programs' data out of your ROM set. GitHub's machines build the unsigned `.ipa` (`.github/workflows/build.yml`):
+download it from the repository's releases, or the `batman-ios` artifact of a build. No Mac is needed to install
+it.
 
 ## The screen
 
@@ -64,15 +64,8 @@ on (Settings > Privacy & Security > Developer Mode).
 
 ## Building
 
-A Mac with Xcode, CMake 3.24 or later and Python 3: the build is CMake's Xcode generator; SDL 3 comes from its
-source (3.4.20, static). First the game's C, from your ROM set (into `build/src` and `build/generated`, which the
-iOS build takes):
-
-```bash
-git submodule update --init
-python3 tools/v33/decompile.py path/to/nbbatman.zip
-python3 tools/v33/decompile.py path/to/nbbatman.zip --chip v35
-```
+Only to build it yourself: a Mac with Xcode and CMake 3.24 or later (as the workflow's `ios` job does): the build
+is CMake's Xcode generator; SDL 3 comes from its source (3.4.20, static).
 
 For a device, `build/ios/bin/ios/BatMan.app` and `BatMan.ipa` beside it, not signed:
 
@@ -92,8 +85,8 @@ cmake --build build/ios-simulator --config Release --target nbbatman_ios_app -- 
 
 ## Not tried yet
 
-The iOS build has not been built nor run on a Mac, an iPhone or the Simulator: it was written on Linux, where the
-same code (`ports/sdl`) is built and run with the game (SDL's offscreen driver), the controls' logic checked by
+The app is built on GitHub's macOS machines but has not yet been run on an iPhone or the Simulator: the same code
+(`ports/sdl`) is built and run with the game on Linux (SDL's offscreen driver), the controls' logic checked by
 `tests/test_controls.c`, and the board with both programs run for arm64 (in qemu) with the same results as on
 x86_64.
 

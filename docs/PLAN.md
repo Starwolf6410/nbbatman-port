@@ -78,10 +78,10 @@ the game.
      Each block starts with `v33_block(address)`; the counts of MAME's cycles that depend on values (a word at an
      odd address, a shift's count, a loop's) are `v33_cycles(...)`, a REP instruction's passes start with
      `v33_repeat(address)`, a task's exit is `v33_task_exit(...)` (a longjmp to the main loop's
-     `V33_TASK_CAUGHT()`). It is written into `build/src` for now
+     `V33_TASK_CAUGHT()`). It is written into `src` (the repository's)
    - **its runtime** (`runtime/include/v33/program.h`, `runtime/src/v33/program.c`): the C runs as a coroutine of
      the board's scheduler; at each block it charges the block before with MAME's cycles (a table of each
-     instruction's length and counts that `decompile.py` writes from the ROM into `build/generated/v33_timing.c`,
+     instruction's length and counts that `decompile.py` writes from the ROM into `src/timing/v33_timing.c`,
      never committed, and the C's own counts), gives the time slice back where it is over, and calls the
      interrupt handlers (`handlers.c`)
    - **checked** on the board (`build/m92ref_c`) against `m92ref_x --timing blocks`: the game's state is the same
@@ -98,10 +98,10 @@ the game.
      sixth column: the sound RAM and every write to the sound chips). The check found where MAME charges cycles
      against the other devices: a segment prefix's before the instruction, and before the write-back for the
      ALU and shift instructions on memory (80-83, C0/C1, D0-D3, the bit instructions)
-   - **the sound program decompiled** (`decompile.py --chip v35`, into `build/src/sound` for now): 114 functions in
+   - **the sound program decompiled** (`decompile.py --chip v35`, into `src/sound`): 114 functions in
      C, no goto, on its runtime (`runtime/include/v35/program.h`, `runtime/src/v35/program.c`: the V35's own page and
      interrupt controller, `runtime/src/v35/cpu.c`'s, its priorities and FINT, `sound_fint()`; the time of its
-     blocks from `build/generated/v35_timing.c`, a conditional branch's, taken or not, the runtime's by the block
+     blocks from `src/timing/v35_timing.c`, a conditional branch's, taken or not, the runtime's by the block
      that comes next). Its dispatcher (0040:0082, `dispatcher` in `sound_symbols.txt`) is its callers': each call
      with its table in DW is the dispatcher's block and a call of one of that table's entries, so each function
      takes only what it reads. Checked on the board (`build/m92ref_sc`, MAME's V33) against the translated sound
@@ -141,13 +141,16 @@ the game.
      a streaming texture, its sound into an SDL audio stream (no more than 0.1 s waiting), the ROM set unpacked from
      the player's zip (`ports/sdl/romload.c`, zlib; the regions byte for byte `tools/make_regions.py`'s); SERVICE MODE
      and RESET restart the board (free and init: `board_run --restart` gives the fresh run's hashes on every
-     frame). CMake builds the decompiled C in when it is in `build/src` and `build/generated`
+     frame). CMake builds the decompiled C in from `src` and `src/timing`
      (`NBBATMAN_SOURCE`, `NBBATMAN_GENERATED`), the app without it otherwise
    - the picture's shape: FULL SCREEN (stretched, the default), 4:3, WIDE (`m92_video_set_margin`: the playfields
      and the sprites drawn up to 96 pixels beyond each side, as the board would draw them on a wider screen; the
      board's own 320 columns are unchanged, MAME's pictures as before). WIDE is not the default: the boot, the
      title and the cut scenes leave tiles in the columns the game never shows
-   - to do: built and run on a Mac and an iPhone
+   - the decompiled C is the repository's (`src/`, as outrunners-port keeps its own): no byte of the ROM in it (the
+     commit's check); GitHub Actions builds the app on Linux and the unsigned `BatMan.ipa` on macOS, and a tag v*
+     makes a release of it
+   - to do: run on an iPhone
 7. **The assets** — done: the app reads the graphics, the samples and the programs' data from the player's zip each
    time it starts (`ports/sdl/romload.c`), never kept apart nor in the repository
 8. **The ports** (`ports/`) — the shell is in: the window, the picture's shape, the touch controls and the operator's

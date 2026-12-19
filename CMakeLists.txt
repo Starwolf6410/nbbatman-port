@@ -1,11 +1,11 @@
 # Name:        CMakeLists.txt
-# Description: Ninja Baseball Bat Man's port: the board's runtime (runtime/), the game (the decompiled C, from the
-#              player's ROM set: never in the repository), the window port on SDL 3 (ports/sdl), its iOS app
-#              (ports/ios/ios.cmake, when CMAKE_SYSTEM_NAME is iOS), and the checks (tests/)
+# Description: Ninja Baseball Bat Man's port: the board's runtime (runtime/), the game (the decompiled C, src/),
+#              the window port on SDL 3 (ports/sdl), its iOS app (ports/ios/ios.cmake, when CMAKE_SYSTEM_NAME is
+#              iOS), and the checks (tests/)
 #
-# The game's C: tools/v33/decompile.py writes it from the player's ROM set (README.md: "Building the game"), into
-# build/src (the programs) and build/generated (their blocks' timing); NBBATMAN_SOURCE and NBBATMAN_GENERATED name
-# other folders. Without it the app is built all the same, and says so instead of running the game.
+# The game's C: src/, the decompiled programs (tools/v33/decompile.py writes them), and src/timing, their blocks'
+# timing; NBBATMAN_SOURCE and NBBATMAN_GENERATED name other folders. No byte of the ROM is in them: the app takes
+# the graphics, the sound and the programs' data out of the player's ROM set when it runs.
 #
 # Computers:
 #   cmake -S . -B build/sdl -DCMAKE_BUILD_TYPE=Release && cmake --build build/sdl
@@ -27,8 +27,8 @@ set(NBBATMAN_SDL_URL
 set(NBBATMAN_BIN_DIR ${CMAKE_BINARY_DIR}/bin CACHE PATH "where the game goes")
 option(NBBATMAN_TESTS "the checks of tests/" ON)
 option(NBBATMAN_PORT "the window port on SDL 3" ON)
-set(NBBATMAN_SOURCE ${CMAKE_SOURCE_DIR}/build/src CACHE PATH "the decompiled programs (game.h, sound/sound.h)")
-set(NBBATMAN_GENERATED ${CMAKE_SOURCE_DIR}/build/generated CACHE PATH "their timing (v33_timing.c, v35_timing.c)")
+set(NBBATMAN_SOURCE ${CMAKE_SOURCE_DIR}/src CACHE PATH "the decompiled programs (game.h, sound/sound.h)")
+set(NBBATMAN_GENERATED ${CMAKE_SOURCE_DIR}/src/timing CACHE PATH "their timing (v33_timing.c, v35_timing.c)")
 
 if(MSVC)
 	add_compile_options(/W4)

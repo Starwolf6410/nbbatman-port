@@ -3,13 +3,13 @@ Name:        decompile.py
 Description: decompiles the main program (the V33's) into readable C, one C function per original function
 
 Usage: python tools/v33/decompile.py [ROM set] [--chip v33|v35] [--check] [--out DIR] [--timing FILE]
-  --chip      v33, the main program (the default), or v35, the sound program: its C into build/src/sound (sound.h,
-              sound_NN.c, handlers.c), its time into build/generated/v35_timing.c
+  --chip      v33, the main program (the default), or v35, the sound program: its C into src/sound (sound.h,
+              sound_NN.c, handlers.c), its time into src/timing/v35_timing.c
   --check     build every function's IR (tools/v33/function.py), run the core's stack pass, data flow and
               signatures over the program, and report what does not go through, without writing anything
-  --out       where to write the C: game.h, main_NN.c, handlers.c (build/src by default)
-  --timing    where to write the time of the instructions for the runtime (build/generated/v33_timing.c: the
-              ROM's, never committed)
+  --out       where to write the C: game.h, main_NN.c, handlers.c (src by default: the repository's, which the
+              app is built from)
+  --timing    where to write the time of the instructions for the runtime (src/timing/v33_timing.c)
 
 The program goes through the decompiler of the shared core (tools/core/decompiler) with the V33's profile
 (profile()): its registers as the passes keep them (AW CW DW BW BP IX IY and the data segments DS1 DS0: SP is the
@@ -309,7 +309,7 @@ def write_c(program, out_dir):
               + "\n".join(emitter.layouts.declarations()) + "\n\n"
               + "\n".join(prototypes) + "\n\n#endif\n")
     (out_dir / header_name).write_text(header, encoding="ascii")
-    write_sources(out_dir, files, texts, header_name, header=file_header, keep=() if sound else ("sound",))
+    write_sources(out_dir, files, texts, header_name, header=file_header, keep=() if sound else ("sound", "timing"))
     write_handlers(program, out_dir / "handlers.c", header, header_name)
     left = sum(len(block.statements) for function in built.values() for block in function.blocks.values())
     gotos = sum(text.count("goto ") for text in texts.values())
@@ -341,7 +341,7 @@ def write_handlers(program, path, header, header_name="game.h"):
 
 
 def write_timing(program, path):
-    """v33_timing.c (build/generated: the ROM's, never committed): each instruction's length, MAME's cycles for
+    """v33_timing.c (src/timing): each instruction's length, MAME's cycles for
     it (those that depend on values come from the C, v33_cycles; MAME's odd-address counts, CLKW and CLKM, are
     the even ones, as the program's words are), and what it does to the queue, the interrupts and the blocks,
     for the runtime to charge each block as m92ref_x --timing blocks does."""
@@ -395,7 +395,7 @@ def write_timing(program, path):
     what = "sound" if CHIP == "v35" else "main"
     prefix = functions.PREFIX
     lines = [f"/* The time of the {what} program's instructions, from the ROM set by tools/v33/decompile.py.",
-             "   Never to be committed or distributed. */", f'#include "{CHIP}/program.h"', "",
+             "   No byte of the ROM: the instructions' addresses, lengths and cycles. */", f'#include "{CHIP}/program.h"', "",
              f"const struct {prefix}_time {prefix}_times[] = {{"] + rows + [
              "};", f"const size_t {prefix}_time_count = sizeof({prefix}_times) / sizeof({prefix}_times[0]);", ""]
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -411,8 +411,8 @@ def main():
     parser.add_argument("--timing")
     args = parser.parse_args()
     configure(args.chip)
-    args.out = args.out or str(ROOT / "build" / "src" / ("sound" if args.chip == "v35" else ""))
-    args.timing = args.timing or str(ROOT / "build" / "generated" / f"{args.chip}_timing.c")
+    args.out = args.out or str(ROOT / "src" / ("sound" if args.chip == "v35" else ""))
+    args.timing = args.timing or str(ROOT / "src" / "timing" / f"{args.chip}_timing.c")
     program = load_program(args.source)
     write_timing(program, Path(args.timing))
     if args.check:

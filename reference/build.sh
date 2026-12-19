@@ -52,40 +52,41 @@ if [ -f build/generated/v35_program.c ]; then
 		-o build/m92ref_s
 	echo "built build/m92ref_s"
 fi
-SOURCE=${DECOMPILED:-build/src}
-if [ -f "$SOURCE/game.h" ] && [ -f build/generated/v33_timing.c ]; then
+SOURCE=${DECOMPILED:-src}
+TIMING=${TIMING:-$SOURCE/timing}
+if [ -f "$SOURCE/game.h" ] && [ -f "$TIMING"/v33_timing.c ]; then
 	# the board with the decompiled program (tools/v33/decompile.py: $SOURCE, and the timing of its blocks)
 	mkdir -p build/decompiled
 	$CXX -std=c++20 -O2 -Wall -Wextra -Wno-unused-parameter -DNBB_DECOMPILED -c -Ireference/stub_nec \
 		-Ireference/mame/nec -Ireference/mame/ymfm -Iruntime/include reference/m92ref.cpp -o build/m92ref_c.o
-	for f in runtime/src/v33/program.c runtime/src/coroutine.c runtime/src/v33/helpers.c build/generated/v33_timing.c "$SOURCE"/*.c; do
+	for f in runtime/src/v33/program.c runtime/src/coroutine.c runtime/src/v33/helpers.c "$TIMING"/v33_timing.c "$SOURCE"/*.c; do
 		$CC -std=c11 -O2 -c -Iruntime/include -I"$SOURCE" "$f" -o build/decompiled/$(basename "$f" .c).o
 	done
 	$CXX build/m92ref_c.o $(ls build/nec/*.o | grep -v m92ref.o) build/decompiled/*.o -o build/m92ref_c
 	echo "built build/m92ref_c"
 fi
-if [ -f "$SOURCE/sound/sound.h" ] && [ -f build/generated/v35_timing.c ]; then
+if [ -f "$SOURCE/sound/sound.h" ] && [ -f "$TIMING"/v35_timing.c ]; then
 	# the board with the decompiled sound program (tools/v33/decompile.py --chip v35: $SOURCE/sound, and the
 	# timing of its blocks), MAME's V33
 	mkdir -p build/decompiled_sound
 	$CXX -std=c++20 -O2 -Wall -Wextra -Wno-unused-parameter -DNBB_SOUND_DECOMPILED -c -Ireference/stub_nec \
 		-Ireference/mame/nec -Ireference/mame/ymfm -Iruntime/include reference/m92ref.cpp -o build/m92ref_sc.o
-	for f in runtime/src/v35/program.c runtime/src/coroutine.c runtime/src/v35/cpu.c runtime/src/v33/helpers.c build/generated/v35_timing.c \
+	for f in runtime/src/v35/program.c runtime/src/coroutine.c runtime/src/v35/cpu.c runtime/src/v33/helpers.c "$TIMING"/v35_timing.c \
 			"$SOURCE"/sound/*.c; do
 		$CC -std=c11 -O2 -Wall -DSOUND_TRACE -c -Iruntime/include -I"$SOURCE/sound" "$f" -o build/decompiled_sound/$(basename "$f" .c).o
 	done
 	$CXX build/m92ref_sc.o $(ls build/nec/*.o | grep -v m92ref.o) build/decompiled_sound/*.o -o build/m92ref_sc
 	echo "built build/m92ref_sc"
 fi
-if [ -f "$SOURCE/game.h" ] && [ -f "$SOURCE/sound/sound.h" ] && [ -f build/generated/v33_timing.c ] && \
-		[ -f build/generated/v35_timing.c ]; then
+if [ -f "$SOURCE/game.h" ] && [ -f "$SOURCE/sound/sound.h" ] && [ -f "$TIMING"/v33_timing.c ] && \
+		[ -f "$TIMING"/v35_timing.c ]; then
 	# both programs decompiled: on the reference's board (build/m92ref_cs), and on the board in C (build/board_run,
 	# runtime/src/m92/board.c), which is checked against it
 	mkdir -p build/both
-	for f in runtime/src/v33/program.c runtime/src/coroutine.c runtime/src/v33/helpers.c build/generated/v33_timing.c "$SOURCE"/*.c; do
+	for f in runtime/src/v33/program.c runtime/src/coroutine.c runtime/src/v33/helpers.c "$TIMING"/v33_timing.c "$SOURCE"/*.c; do
 		$CC -std=c11 -O2 -c -Iruntime/include -I"$SOURCE" "$f" -o build/both/main_$(basename "$f" .c).o
 	done
-	for f in runtime/src/v35/program.c runtime/src/v35/cpu.c build/generated/v35_timing.c "$SOURCE"/sound/*.c; do
+	for f in runtime/src/v35/program.c runtime/src/v35/cpu.c "$TIMING"/v35_timing.c "$SOURCE"/sound/*.c; do
 		$CC -std=c11 -O2 -c -Iruntime/include -I"$SOURCE/sound" "$f" -o build/both/sound_$(basename "$f" .c).o
 	done
 	$CXX -std=c++20 -O2 -Wall -Wextra -Wno-unused-parameter -DNBB_DECOMPILED -DNBB_SOUND_DECOMPILED -c \
