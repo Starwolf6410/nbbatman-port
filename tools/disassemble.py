@@ -356,7 +356,7 @@ SCRIPT_START = (0x0000, 0x399F)
 SCRIPT_CALL = (0x0000, 0x3A85)
 
 
-def script_records(analysis, segment, offset, limit=4096):
+def script_records(analysis, segment, offset, limit=4096, record=True, walked=None):
     """The far calls of the script at SEGMENT:OFFSET and the scripts it goes on to, as the interpreter (0000:39E5)
     reads them: the op is the low 4 bits of a record's first byte; 0 is 2 bytes and 2 more for each of bits 4
     and 5 clear, 1 is 4 bytes and 4 more for bit 3 of its second byte clear, 2 is 3, 3 goes to the word after it,
@@ -364,7 +364,8 @@ def script_records(analysis, segment, offset, limit=4096):
     pointer at +1), 9 to 11 are 5, 12 ends it; 13 to 15 stop the game (BRK 3). Ops 6 and 7 write the task's
     word (6: the word at +1 to the place at +3) and far pointer (7: +1, +3 to the place at +5): to its place 0,
     its resume point (op 6's in the script's segment, taken for the task's). (targets, resumes, valid): valid is
-    False where a walk meets an op 13-15 or runs past 'limit' records."""
+    False where a walk meets an op 13-15 or runs past 'limit' records. With 'record' False the walk leaves
+    SCRIPT_SEEN and TASK_VARIABLES as they are; the records' offsets go into 'walked' if one is given."""
     targets, resumes, seen, work, valid = set(), set(), set(), [offset], True
     lengths = {2: 3, 5: 4, 6: 5, 7: 7, 8: 5, 9: 5, 10: 5, 11: 5}
     word = lambda at: analysis.read((segment * 16 + (at & 0xFFFF)) & 0xFFFFF) | \
@@ -395,7 +396,7 @@ def script_records(analysis, segment, offset, limit=4096):
                     targets.add((word(at + 3), word(at + 1)))
                 elif op == 6 and word(at + 3) == 0:
                     resumes.add((segment, word(at + 1)))
-                elif op == 6 and word(at + 3) < 0x100:
+                elif op == 6 and word(at + 3) < 0x100 and record:
                     # a word for one of the task's variables: a near pointer its code may call through
                     TASK_VARIABLES.setdefault((segment, word(at + 3)), set()).add(word(at + 1))
                 elif op == 7 and word(at + 5) == 0:
@@ -404,10 +405,18 @@ def script_records(analysis, segment, offset, limit=4096):
             at &= 0xFFFF
     if len(seen) >= limit:
         valid = False
+    if walked is not None:
+        walked.update(seen)
+    if valid and record:
+        SCRIPT_SEEN.setdefault(segment, set()).update(seen)
     return targets, resumes, valid
 
 
-def script_targets(analysis, limit=32):
+# the records of the scripts the analysis walked, by segment: {segment: {offsets}}
+SCRIPT_SEEN = {}
+
+
+def script_targets(analysis, limit=32, window=0x200):
     """The far calls of the scripts the code starts: CALL FAR 0000:399F after MOV IX, offset and MOV IY, segment;
     or the script a table in the code's segment gives: LDEA IX, [IX+TABLE]; MOV IX, PS:[IX]; CMP IX, -1; BE;
     MOV IY, PS (near pointers), or LDEA IX, [IX+TABLE]; MOV IY, PS:[IX]; CMP IY, -1; BE; MOV IX, PS:[IX+2];
@@ -471,7 +480,32 @@ def script_targets(analysis, limit=32):
                             starts.add((segment, offset))
     resumed = set()
     for segment, offset in starts:
-        targets, resumes, _ = script_records(analysis, segment, offset)
+        script_records(analysis, segment, offset)
+    # parts of scripts that only a jump inside them reaches (a task's script pointer set from a record): each far
+    # call op (08, a far pointer to code) near the scripts walked from the code, where a walk from it is a
+    # valid script that joins one of those, writes no resume point, and calls only what those scripts call or
+    # code in its own segment that reads as code
+    called = set()
+    for segment, offset in starts:
+        called |= script_records(analysis, segment, offset, record=False)[0]
+    scanned = set()
+    for segment, seen in list(SCRIPT_SEEN.items()):
+        low, high = max(min(seen) - window, 0), min(max(seen) + window, 0xFFFF)
+        for offset in range(low, high - 4):
+            base = segment * 16
+            if analysis.read((base + offset) & 0xFFFFF) != 8 or offset in seen:
+                continue
+            cs, ip = word_at(analysis, segment, offset + 3), word_at(analysis, segment, offset + 1)
+            if cs & 0x0FFF or not 0x1000 <= cs <= 0x7000 and cs != 0:
+                continue
+            walk = set()
+            targets, resumes, valid = script_records(analysis, segment, offset, limit=256, record=False,
+                                                     walked=walk)
+            if valid and not resumes and walk & seen and all(
+                    (c, i) in called or c == segment and plausible(analysis, c, i) for c, i in targets):
+                scanned.add((segment, offset))
+    for segment, offset in starts | scanned:
+        targets, resumes, _ = script_records(analysis, segment, offset, record=(segment, offset) in starts)
         for into, pointers in ((found, targets), (resumed, resumes)):
             for cs, ip in pointers:
                 target = (cs * 16 + ip) & 0xFFFFF
@@ -623,6 +657,63 @@ def list_targets(analysis, limit=256):
     keep = lambda pointers: {(cs, ip) for cs, ip in pointers if not cs & 0x0FFF and cs <= 0x7000 and
                              analysis.is_rom((cs * 16 + ip) & 0xFFFFF) and plausible(analysis, cs, ip)}
     return keep(calls), keep(far_calls)
+
+
+# the action lists: a task at 0000:9521 reads a list at its [90h] (offset) and [92h] (segment), op by op (a
+# byte) through its table at 0000:953F; its op 4 calls far through the pointer at +1 (0000:959D) and goes on at
+# the IX that returns
+ACTION_TASK = 0x9521
+ACTION_CALL = (0x0000, 0x959D)
+
+
+def action_targets(analysis, window=0x20, limit=256):
+    """The action lists' far calls. A list starts where the code sets a task's resume point to 0000:9521 (MOV
+    [0], 9521h; or BR 0000:9521 for the task itself), at the MOV [90h] (or [BP+90h]) and [92h] near it; op 0 is
+    7 bytes, 1 is 9, 2 is 2, 3 is 1, 4 calls the far pointer at +1 and goes on where its code says (as a
+    display list's op 2), 5 goes to the word at +1, 6 ends it."""
+    lengths = {0: 7, 1: 9, 2: 2, 3: 1}
+    store = (b"\xC7\x06\x00\x00" + bytes([ACTION_TASK & 0xFF, ACTION_TASK >> 8]))
+    jump = b"\xEA" + bytes([ACTION_TASK & 0xFF, ACTION_TASK >> 8]) + b"\x00\x00"
+    lists, calls, seen = [], set(), set()
+    for address, instruction in analysis.instructions.items():
+        raw = instruction.bytes.lstrip(b"\x26\x2E\x36\x3E")
+        if raw != store and raw != jump:
+            continue
+        low, high = (address - window, address) if raw == jump else (address, address + window)
+        offsets, segments = set(), set()
+        for near in range(low, high):
+            other = analysis.instructions.get(near)
+            if other is None:
+                continue
+            body = other.bytes.lstrip(b"\x26\x2E\x36\x3E")
+            for prefix, into in ((b"\xC7\x06\x90\x00", offsets), (b"\xC7\x86\x90\x00", offsets),
+                                 (b"\xC7\x06\x92\x00", segments), (b"\xC7\x86\x92\x00", segments)):
+                if body[:4] == prefix and len(body) == 6:
+                    into.add(body[4] | body[5] << 8)
+        segment = segments.pop() if len(segments) == 1 else 0
+        if segment & 0x0FFF or segment > 0x7000:
+            continue
+        lists.extend((segment, offset) for offset in offsets)
+    while lists:
+        cs, at = lists.pop()
+        for _ in range(limit):
+            if (cs, at) in seen:
+                break
+            seen.add((cs, at))
+            op = analysis.read((cs * 16 + at) & 0xFFFFF)
+            if op in lengths:
+                at = (at + lengths[op]) & 0xFFFF
+            elif op == 5:
+                at = word_at(analysis, cs, at + 1)
+            elif op == 4:
+                target = (word_at(analysis, cs, at + 3), word_at(analysis, cs, at + 1))
+                calls.add(target)
+                lists.extend((cs, offset) for offset in list_returns(analysis, *target))
+                break
+            else:
+                break
+    return {(cs, ip) for cs, ip in calls if not cs & 0x0FFF and cs <= 0x7000 and
+            analysis.is_rom((cs * 16 + ip) & 0xFFFFF) and plausible(analysis, cs, ip)}
 
 
 # the stage lists: 0000:5A50 reads a list at its [0A0h] (offset) and [0A2h] (segment), op by op (a byte) through
@@ -929,8 +1020,11 @@ IMPLAUSIBLE = {0x27, 0x2F, 0x37, 0x3F, 0x6C, 0x6D, 0x6E, 0x6F, 0xCE, 0xD6, 0xD7,
 def plausible(analysis, cs, ip, limit=64):
     """whether code at CS:IP reads as code: up to its first return or indirect jump (a direct jump followed to
     its target), no invalid opcode, none the game never runs (IMPLAUSIBLE, a LOCK prefix), and no instruction
-    that starts inside one already found (the boot program writes [0] for other things than tasks)"""
+    that starts inside one already found (the boot program writes [0] for other things than tasks); never in
+    the interrupt vectors (below 0x400)"""
     starts = analysis.instructions
+    if (cs * 16 + ip) & 0xFFFFF < 0x400:
+        return False
     for _ in range(limit):
         address = (cs * 16 + ip) & 0xFFFFF
         if address in starts:
@@ -977,6 +1071,7 @@ def analyze(source):
 
 def analyze_once(source, rejected):
     TASK_VARIABLES.clear()
+    SCRIPT_SEEN.clear()
     image = rom.build_program(rom.load_set(source))
     analysis = Analysis(image)
 
@@ -1020,6 +1115,7 @@ def analyze_once(source, rejected):
         list_calls, list_far_calls = list_targets(analysis)
         stage_calls, staged = stage_targets(analysis)
         recorded, record_calls = record_tasks(analysis)
+        action_calls = action_targets(analysis)
         for site, targets in [(SCHEDULER, task_targets(analysis) | task_tables(analysis) | far_pointers(analysis) |
                                far_tables(analysis) | resumes | spawned | staged | recorded |
                                nested_far_tables(analysis)), *task_jumps(analysis).items(),
@@ -1028,6 +1124,7 @@ def analyze_once(source, rejected):
                               (SCRIPT_CALL, calls),
                               (SPAWNER_CALL, spawner_calls), (LIST_CALL, list_calls),
                               (LIST_FAR_CALL, list_far_calls), (STAGE_CALL, stage_calls), (RECORD_TASKS, record_calls),
+                              (ACTION_CALL, action_calls),
                               *far_jump_tables(analysis).items()]:
             more = targets - sites.get(site, set()) - rejected
             sites.setdefault(site, set()).update(more)

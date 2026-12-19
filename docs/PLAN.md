@@ -33,12 +33,18 @@ the game.
      the next one; far pointers where MOV AW, PS:[IX+2]; MOV [2], AW follow), and far pointers a new task
      copies (ADD BW, TABLE ... MOV [BP+0], AW; MOV [BP+2], AW);
    - the scripts: 0000:399F starts a script that 0000:39E5 interprets, op by op (`script_records`); its op 8
-     calls far through the script and its ops 6 and 7 write the task's resume point;
+     calls far through the script and its ops 6 and 7 write the task's resume point; and near each script
+     found, every op 8 whose walk reads to its end, joins that script, writes no resume point and calls code
+     already found or code of its own segment (parts of a boss's scripts that only a jump inside the script
+     reaches: the calls to 5000:4834 and 6000:20BD);
    - the spawner (the task at 0000:A06F) reads lists (`spawner_records`, from its [90h], [92h] or the table at
      0000:9AB2) whose op 6 starts a task at a far pointer of the list and op 8 calls one;
    - a far pointer handed over in IX, IY (MOV IX, IP; MOV IY, CS) to the code that sets tasks' resume points;
    - the display lists 0000:704D interprets (`list_targets`): its op 2 calls code that sits right after the op
      and says where the list goes on, its op 4 calls far through the list;
+   - the action lists a task at 0000:9521 reads (`action_targets`, from the [90h] and [92h] the code sets
+     with its resume point): its op 4 calls far through the list, code right after it that says where the
+     list goes on (0000:D0B4 and eleven more);
    - the stage lists 0000:5A50 interprets (`stage_targets`), one for each part of a stage in the stage table at
      0000:5F48: each enemy's record has the far pointer its task starts at (0000:5B31), and the list's op 0
      calls far; from the table the analysis reaches every stage's enemies, which the traces (stage 1) do not;
@@ -52,18 +58,18 @@ the game.
      its segment reads that way, near those;
      a global's near pointer (CALL WORD SS:[D]) from the immediates written to it;
    - and since the game has more interpreters of its own than these, each far call through data (CALL FAR
-     [mem], but the scheduler's) takes every far call's target the analysis knows, direct or found above: 809
+     [mem], but the scheduler's) takes every far call's target the analysis knows, direct or found above: 817
      functions, so a list that no rule above reads still calls code the C has.
    BR FAR [0] (a task going on at once where it resumes) takes the scheduler's targets; BR [0] the IPs written
    just before it; a jump through a table masked just before (AND BW, 3) the table's entries. Each target found
    so is kept only where it reads as code (`plausible`: no invalid opcode, none of the opcodes the game never
    runs, no instruction inside one already found); two found in the same round can still cut into each other,
-   so one that starts inside another instruction is dropped and the analysis run again without it, and the
+   so one that starts inside another instruction (or in the interrupt vectors, below 0x400) is dropped and the analysis run again without it, and the
    analysis checks that no byte decodes as two instructions. With the reference's traces of 9 plays (a scripted
    game into stage 1's second part, and eight random 30,000-frame games with each character and continues) the
-   analysis finds 66,370 instructions, all 33,374 the game ran in them, and 3,453 resume points; 150 random
-   games of 30,000 frames on the C board found what the rules above now cover, and the last 13 of them run to
-   the end. Seven near calls through a task variable its code computes (4000:A14D and six more in 4000:A1xx-AB43)
+   analysis finds 66,396 instructions, all 33,374 the game ran in them, and 3,453 resume points; 164 random
+   games of 30,000 frames on the C board found what the rules above now cover, and the last 14 of them (with
+   seed 47, which stopped at 0000:D0B4) run to the end. Seven near calls through a task variable its code computes (4000:A14D and six more in 4000:A1xx-AB43)
    have no target. An
    indirect jump or call that no trace and no rule gives a target is still written, with none. The decompiled
    C stops loudly at a target it does not have (`v33_invalid_jump`, with the address and the block before it);

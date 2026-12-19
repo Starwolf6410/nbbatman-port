@@ -2214,6 +2214,9 @@ void sub_0704D(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			case 0x00CE46u:
 				sub_0CE46(&aw, &cw, &bp, &ix, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
 				break;
+			case 0x00D0B4u:
+				sub_0D0B4(&ix, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
+				break;
 			case 0x00D51Au:
 				sub_0D51A(&ix, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
 				break;
@@ -2238,8 +2241,14 @@ void sub_0704D(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			case 0x00D824u:
 				sub_0D824(aw, cw, &dw, &bw, &bp, &ix, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
 				break;
+			case 0x00E0CAu:
+				sub_0E0CA(&ix, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
+				break;
 			case 0x00EE13u:
 				sub_0EE13(direction, &aw, &dw, &bp, &ix, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
+				break;
+			case 0x00EF5Cu:
+				sub_0EF5C(&ix, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
 				break;
 			case 0x00EFFBu:
 				sub_0EFFB(&ix, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
@@ -3582,6 +3591,9 @@ void sub_0704D(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			case 0x053AA0u:
 				sub_53AA0(&aw, &cw, &bp, &ix, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
 				break;
+			case 0x054834u:
+				ds1 = sub_54834();
+				break;
 			case 0x054994u:
 				sub_54994(&aw, &cw, &bw, &bp, &ix, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
 				break;
@@ -3893,6 +3905,9 @@ void sub_0704D(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 				break;
 			case 0x0615B7u:
 				sub_615B7(&aw, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
+				break;
+			case 0x0620BDu:
+				sub_620BD(&aw, &cw, &bp, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
 				break;
 			case 0x0627F7u:
 				sub_627F7(&aw, &cw, &bp, &ix, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
@@ -4693,6 +4708,9 @@ void sub_0704D(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			case 0x00CE46u:
 				sub_0CE46(&aw, &cw, &bp, &ix, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
 				break;
+			case 0x00D0B4u:
+				sub_0D0B4(&ix, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
+				break;
 			case 0x00D51Au:
 				sub_0D51A(&ix, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
 				break;
@@ -4717,8 +4735,14 @@ void sub_0704D(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			case 0x00D824u:
 				sub_0D824(aw, cw, &dw, &bw, &bp, &ix, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
 				break;
+			case 0x00E0CAu:
+				sub_0E0CA(&ix, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
+				break;
 			case 0x00EE13u:
 				sub_0EE13(direction, &aw, &dw, &bp, &ix, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
+				break;
+			case 0x00EF5Cu:
+				sub_0EF5C(&ix, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
 				break;
 			case 0x00EFFBu:
 				sub_0EFFB(&ix, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
@@ -6061,6 +6085,9 @@ void sub_0704D(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			case 0x053AA0u:
 				sub_53AA0(&aw, &cw, &bp, &ix, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
 				break;
+			case 0x054834u:
+				sub_54834();
+				break;
 			case 0x054994u:
 				sub_54994(&aw, &cw, &bw, &bp, &ix, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
 				break;
@@ -6372,6 +6399,9 @@ void sub_0704D(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 				break;
 			case 0x0615B7u:
 				sub_615B7(&aw, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
+				break;
+			case 0x0620BDu:
+				sub_620BD(&aw, &cw, &bp, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
 				break;
 			case 0x0627F7u:
 				sub_627F7(&aw, &cw, &bp, &ix, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
