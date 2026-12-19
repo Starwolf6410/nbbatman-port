@@ -1,7 +1,8 @@
 # Name:        build.yml
 # Description: builds the game on GitHub's machines, with no ROM set: on Linux (the app and the controls' checks)
 #              and for iOS and iPadOS (Xcode on macOS), an unsigned BatMan.ipa that the player's sideloading tool
-#              signs as it installs it. A tag v* makes a release with the .ipa. The app carries the game's
+#              signs as it installs it. A tag v*, or a run by hand with a version (Actions > build > Run
+#              workflow), makes a release with the .ipa. The app carries the game's
 #              decompiled C (src/) and no byte of the ROM: it takes the graphics, the sound and the programs' data
 #              out of the player's nbbatman.zip on the device.
 name: build
@@ -13,6 +14,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      release:
+        description: "A version to release (v0.2.0: the tag, made at this run's commit); empty for none"
+        required: false
+        default: ""
 
 jobs:
   linux:
@@ -79,9 +85,9 @@ jobs:
           name: batman-ios
           path: build/ios/bin/ios/BatMan.ipa
 
-  # A tag v*: the .ipa as a GitHub release
+  # A tag v*, or a version given by hand: the .ipa as a GitHub release
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release != '')
     needs: [linux, ios]
     runs-on: ubuntu-24.04
     permissions:
@@ -95,6 +101,7 @@ jobs:
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release || github.ref_name }}
         run: |
           cat > notes.md <<'NOTES'
           Ninja Baseball Bat Man for iPhone and iPad: an unsigned `BatMan.ipa`.
@@ -105,5 +112,5 @@ jobs:
 
           The app contains no game data: the graphics, the sound and the game's data come from your own ROM set.
           NOTES
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "Ninja Baseball Bat Man $GITHUB_REF_NAME" --notes-file notes.md dist/BatMan.ipa
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Ninja Baseball Bat Man $TAG" --notes-file notes.md dist/BatMan.ipa
