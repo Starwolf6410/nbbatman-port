@@ -22,6 +22,9 @@ player.
    free Apple ID, again every 7 days). Developer Mode must be on (Settings > Privacy & Security).
 3. Put MAME's `nbbatman.zip` in the Files app: **On My iPhone > Bat Man**, and open the app.
 
+A release is made by GitHub Actions: on the repository's page, **Actions > build > Run workflow**, a version
+(`v0.2.0`) in its box; or a pushed tag `v*`. It builds the `.ipa` from `main` and publishes it.
+
 ## The iOS app ([ports/ios](ports/ios/README.md))
 
 - Landscape, full screen edge to edge: the picture fills the screen, under the notch or Dynamic Island, with no
