@@ -84,7 +84,7 @@ def profile():
         flag_names={"cy": "carry", "p": "parity", "ac": "aux_carry", "z": "zero", "s": "negative", "ov": "overflow",
                     "d": "direction"},
         variable_names=variable_names,
-        invalid_jump="invalid_jump",
+        invalid_jump="v33_invalid_jump" if CHIP == "v33" else "sound_invalid_jump",
     )
 
 
@@ -95,9 +95,26 @@ def configure(chip="v33"):
     v33_emit.use(functions.PREFIX)
     cpu.use(profile())
     dataflow.HANDLER_SLOTS = (None,)
+    # a jump through a register or a table to a place the analysis did not find stops loudly, with its address,
+    # rather than doing nothing (a task resumed at an unknown place would stall the game silently)
+    emit.CHECKED_JUMPS = True
     signatures.CONTEXT = (v33.DS0,)    # the current task's segment: a task's exit leaves it for the scheduler
     signatures.SCRATCH_CONTEXT = {}
     signatures.CONSTANT = {}
+
+
+# the lift's helpers that write memory (ADD4S, SUB4S: the sum or difference at DS1:IY): kept where nothing reads
+# their flags, which the core's cleanup would take for a pure value and drop
+WRITING_HELPERS = ("helper:add4s", "helper:sub4s")
+_core_has_effect = cleanup.has_effect
+
+
+def has_effect(value):
+    return _core_has_effect(value) or any(isinstance(node, ir.Op) and node.name in WRITING_HELPERS
+                                          for node in ir.walk(value))
+
+
+cleanup.has_effect = has_effect
 
 
 class Analysis:
@@ -131,10 +148,40 @@ def name(variable):
     return str(variable)
 
 
+# where a function that hands its stack's address on (MOV IX, SP) has the words it pushed written for the callee
+# to read: the boot's stack (SS 0xE000, SP from 0x4000 down), which only the stack ever used and the C program
+# does not, near its top
+STACK_SEGMENT = 0xE000
+STACK_SCRATCH = 0x3FC0
+
+
+def stack_addresses(function, starts):
+    """SP read as a value (MOV IX, SP after PUSHes, so that the callee reads the pushed words through DS1:IX): the
+    slots from SP's offset up to where the block started written to the boot's stack at STACK_SCRATCH, and the
+    register set to that address. Only the words pushed in the block are written, and a callee that writes
+    through the address does not change the slots (sub_65C04's callee only reads)."""
+    for start, block in function.blocks.items():
+        offset = starts.get(start)
+        if offset is None:
+            continue
+        lowest, statements = offset, []
+        for statement in block.statements:
+            if isinstance(statement, ir.SetStack):
+                lowest = min(lowest, statement.offset)
+            if isinstance(statement, ir.SetReg) and isinstance(statement.value, ir.Reg) and \
+                    statement.value.index == v33.SP and statement.index != v33.SP:
+                base = STACK_SEGMENT * 16 + STACK_SCRATCH
+                for slot in range(lowest, offset, 2):
+                    statements.append(ir.Store(ir.Const((base + slot) & 0xFFFFF, 32), ir.Stack(slot, 16), 16))
+                statement = ir.SetReg(statement.index, ir.Const((STACK_SCRATCH + lowest) & 0xFFFF, 16))
+            statements.append(statement)
+        block.statements = statements
+
+
 def analyse(program, built):
     """Stack slots, preserved registers and the data flow summaries, in place."""
     for function in built.values():
-        stack.analyse(function)
+        stack_addresses(function, stack.analyse(function))
     handlers = [entry for entry in program.handlers if entry in built]
     flow = dataflow.Program(built, Analysis(), handlers, signatures.CONTEXT)
     flow.solve()
@@ -153,7 +200,7 @@ def check(program):
     built, failures = build_functions(program)
     for entry, function in list(built.items()):
         try:
-            stack.analyse(function)
+            stack_addresses(function, stack.analyse(function))
         except stack.StackError as problem:
             failures.append((entry, str(problem)))
             del built[entry]

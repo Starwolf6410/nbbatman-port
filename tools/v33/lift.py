@@ -286,6 +286,7 @@ class Lifter:
         self.operand = None
         self.shift = None           # (operation, count: an int or the CL temporary, count_one)
         self.add4s_count = None
+        self.bcd_string = None
 
     # ---- emitting ----
 
@@ -604,8 +605,8 @@ class Lifter:
             self.emit(ir.Effect("fint", ()))
             self.holds = True
             return
-        if sub_op == 0x20:
-            self.add4s()
+        if sub_op in self.BCD_STRINGS:
+            self.add4s(self.BCD_STRINGS[sub_op])
             return
         if not 0x10 <= sub_op <= 0x1F:
             raise Unsupported(f"0F {sub_op:02X}")
@@ -632,15 +633,20 @@ class Lifter:
             result = ir.op("xor", (value, mask), bits)
         self.put_rm(operand, result)
 
-    def add4s(self):
-        """ADD4S (MAME's macro, the V33's: no V30 quirks): (CL + 1) / 2 bytes of packed BCD at DS0:IX added to
-        those at DS1:IY, the lowest first, the offsets counted on past 0xFFFF unwrapped; Z set when every byte
-        of the sum is 0, CY the last carry. The helper reads and writes memory (bound to a temporary where it
-        stands, as the ports' reads are): its value is Z (bit 0) and CY (bit 1)."""
+    # the packed-BCD string operations: 0F 20 ADD4S, 0F 22 SUB4S, 0F 26 CMP4S
+    BCD_STRINGS = {0x20: "add4s", 0x22: "sub4s", 0x26: "cmp4s"}
+
+    def add4s(self, name="add4s"):
+        """ADD4S, SUB4S and CMP4S (MAME's macros, the V33's: no V30 quirks): (CL + 1) / 2 bytes of packed BCD at
+        DS0:IX added to (subtracted from, compared with) those at DS1:IY, the lowest first, the offsets counted on
+        past 0xFFFF unwrapped; the result written at DS1:IY but for CMP4S; Z set when every byte of the result is
+        0, CY the last carry (borrow). The helper reads and writes memory (bound to a temporary where it stands,
+        as the ports' reads are): its value is Z (bit 0) and CY (bit 1)."""
         count = self.temp(ir.trunc(ir.op("udiv", (add(ir.zext(self.read8(1), 16), c(1, 16)), c(2, 16)), 16), 8), "bytes")
         self.add4s_count = count
-        result = self.temp(ir.op("helper:add4s", (count, self.segment_base(DS0), ir.zext(reg(IX), 32),
-                                                  shl(ir.zext(reg(DS1), 32), 4), ir.zext(reg(IY), 32)), 8), "bcd")
+        self.bcd_string = name
+        result = self.temp(ir.op(f"helper:{name}", (count, self.segment_base(DS0), ir.zext(reg(IX), 32),
+                                                    shl(ir.zext(reg(DS1), 32), 4), ir.zext(reg(IY), 32)), 8), "bcd")
         self.set_flag("z", ir.bit(result, 0))
         self.set_flag("cy", ir.bit(result, 1))
 
@@ -1278,7 +1284,8 @@ def _base_cycles(self, op):
         return 2
     if op == 0x0F:
         if self.add4s_count is not None:
-            return add(ir.op("mul", (ir.zext(self.add4s_count, 16), c(k((19, 18)), 16)), 16), c(k((7, 2)), 16))
+            per_byte = k((19, 14)) if self.bcd_string == "cmp4s" else k((19, 18))
+            return add(ir.op("mul", (ir.zext(self.add4s_count, 16), c(per_byte, 16)), 16), c(k((7, 2)), 16))
         sub_op = self.raw[self.position_0f]
         if sub_op == 0x92:                      # the V35's FINT
             return 2

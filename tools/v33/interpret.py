@@ -147,17 +147,24 @@ class State:
         if bits == 16:
             self.out8((port + 1) & 0xFFFF, value >> 8 & 0xFF)
 
-    def add4s(self, count, source_base, source, destination_base, destination):
-        """MAME's ADD4S macro: Z (bit 0, every byte of the sum 0) and CY (bit 1)."""
+    def add4s(self, count, source_base, source, destination_base, destination, name="add4s"):
+        """MAME's ADD4S, SUB4S and CMP4S macros: Z (bit 0, every byte of the result 0) and CY (bit 1)."""
         nonzero = carry = 0
         for _ in range(count):
             a = self.read8((source_base + source) & 0xFFFFF)
             b = self.read8((destination_base + destination) & 0xFFFFF)
-            total = (a >> 4) * 10 + (a & 15) + (b >> 4) * 10 + (b & 15) + carry
-            carry = 1 if total > 99 else 0
-            total %= 100
+            s, d = (a >> 4) * 10 + (a & 15), (b >> 4) * 10 + (b & 15)
+            if name == "add4s":
+                total = s + d + carry
+                carry = 1 if total > 99 else 0
+                total %= 100
+            else:
+                total = d - (s + carry)
+                carry = 1 if total < 0 else 0
+                total += 100 * carry
             digits = (total // 10) << 4 | total % 10
-            self.write8((destination_base + destination) & 0xFFFFF, digits)
+            if name != "cmp4s":
+                self.write8((destination_base + destination) & 0xFFFFF, digits)
             nonzero |= digits
             source += 1
             destination += 1
@@ -177,8 +184,8 @@ class State:
         if isinstance(node, ir.Op):
             if node.name == "helper:port_in":
                 return self.port_in(self.evaluate(node.args[0], temps), node.bits)
-            if node.name == "helper:add4s":
-                return self.add4s(*(self.evaluate(arg, temps) for arg in node.args))
+            if node.name in ("helper:add4s", "helper:sub4s", "helper:cmp4s"):
+                return self.add4s(*(self.evaluate(arg, temps) for arg in node.args), name=node.name[7:])
             args = [self.evaluate(arg, temps) for arg in node.args]
             return self.operate(node, args)
         raise ValueError(f"cannot evaluate {node!r}")

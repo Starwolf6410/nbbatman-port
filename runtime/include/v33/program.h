@@ -89,6 +89,8 @@ void v33_interrupts(uint32_t enabled);
 uint32_t v33_interrupts_enabled(void);
 void v33_halt(void);
 void v33_runtime_function(uint32_t address);
+/* a jump to a place the decompiled program has no code for: stops the program with the address */
+void v33_invalid_jump(uint32_t address);
 #define V33_TASK_CAUGHT() setjmp(v33_task_jump)
 void v33_task_exit(uint32_t jump);
 
@@ -102,6 +104,10 @@ void port_out8(uint32_t port, uint32_t value);
 void port_out16(uint32_t port, uint32_t value);
 uint32_t v33_add4s(uint32_t count, uint32_t source_base, uint32_t source, uint32_t destination_base,
                    uint32_t destination);
+uint32_t v33_sub4s(uint32_t count, uint32_t source_base, uint32_t source, uint32_t destination_base,
+                    uint32_t destination);
+uint32_t v33_cmp4s(uint32_t count, uint32_t source_base, uint32_t source, uint32_t destination_base,
+                    uint32_t destination);
 
 /* the interrupt handlers by their address (the decompiled program's handlers.c) */
 typedef void (*v33_handler)(void);

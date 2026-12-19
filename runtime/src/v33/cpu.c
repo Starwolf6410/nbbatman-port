@@ -265,21 +265,48 @@ void v33_execute(struct v33 *cpu)
 
 /* ---- the helpers ---- */
 
-uint8_t v33_add4s(struct v33 *cpu, uint32_t count, uint32_t source_base, uint32_t source, uint32_t destination_base,
-                  uint32_t destination)
+enum bcd_string { BCD_ADD, BCD_SUB, BCD_CMP };
+
+/* MAME's ADD4S, SUB4S and CMP4S: (CL + 1) / 2 bytes of packed BCD, the lowest first; Z (bit 0, every byte of
+   the result 0) and CY (bit 1, the last carry or borrow) */
+static uint8_t bcd_string(enum bcd_string operation, struct v33 *cpu, uint32_t count, uint32_t source_base, uint32_t source, uint32_t destination_base, uint32_t destination)
 {
 	unsigned nonzero = 0, carry = 0;
 	for (uint32_t n = 0; n < count; n++) {
-		const unsigned a = v33_read8(cpu, source_base + source);
-		const unsigned b = v33_read8(cpu, destination_base + destination);
-		unsigned total = (a >> 4) * 10 + (a & 15) + (b >> 4) * 10 + (b & 15) + carry;
-		carry = total > 99;
-		total %= 100;
+		const unsigned a = v33_read8(cpu, source_base + source), b = v33_read8(cpu, destination_base + destination);
+		const int s = (int)((a >> 4) * 10 + (a & 15)), d = (int)((b >> 4) * 10 + (b & 15));
+		int total;
+		if (operation == BCD_ADD) {
+			total = s + d + (int)carry;
+			carry = total > 99;
+			total %= 100;
+		} else {
+			total = d - (s + (int)carry);
+			carry = total < 0;
+			if (carry)
+				total += 100;
+		}
 		const uint8_t digits = (uint8_t)((total / 10) << 4 | total % 10);
-		v33_write8(cpu, destination_base + destination, digits);
+		if (operation != BCD_CMP)
+			v33_write8(cpu, destination_base + destination, digits);
 		nonzero |= digits;
 		source++;
 		destination++;
 	}
-	return (uint8_t)((nonzero ? 0 : 1) | carry << 1);
+	return (nonzero ? 0 : 1) | carry << 1;
+}
+
+uint8_t v33_add4s(struct v33 *cpu, uint32_t count, uint32_t source_base, uint32_t source, uint32_t destination_base, uint32_t destination)
+{
+	return bcd_string(BCD_ADD, cpu, count, source_base, source, destination_base, destination);
+}
+
+uint8_t v33_sub4s(struct v33 *cpu, uint32_t count, uint32_t source_base, uint32_t source, uint32_t destination_base, uint32_t destination)
+{
+	return bcd_string(BCD_SUB, cpu, count, source_base, source, destination_base, destination);
+}
+
+uint8_t v33_cmp4s(struct v33 *cpu, uint32_t count, uint32_t source_base, uint32_t source, uint32_t destination_base, uint32_t destination)
+{
+	return bcd_string(BCD_CMP, cpu, count, source_base, source, destination_base, destination);
 }

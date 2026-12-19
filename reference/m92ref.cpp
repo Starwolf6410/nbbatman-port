@@ -625,6 +625,7 @@ public:
 		bus.acknowledge = [](void *host) { return static_cast<decompiled_v33 *>(host)->standard_irq_callback(0, 0); };
 		bus.failed = [](void *, const char *what, uint32_t address) {
 			std::fprintf(stderr, "m92ref_c: %s at %05X\n", what, address);
+			std::exit(3);
 		};
 		v33_program_attach(&bus, m_icountptr, work_ram, rom, rom_size);
 	}
@@ -686,6 +687,7 @@ public:
 		c.bus.failed = [](void *, const char *what, uint32_t address) {
 			std::fprintf(stderr, "m92ref_s: %s (%05X)\n", what, address);
 			std::exit(3);
+			std::exit(3);
 		};
 	}
 
@@ -734,6 +736,7 @@ public:
 		};
 		bus.failed = [](void *, const char *what, uint32_t address) {
 			std::fprintf(stderr, "m92ref_sc: %s (%05X)\n", what, address);
+			std::exit(3);
 			std::exit(3);
 		};
 		sound_program_attach(&bus, m_icountptr, sound_ram, rom, rom_size);

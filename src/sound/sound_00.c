@@ -369,6 +369,8 @@ uint16_t sound_sub_006A2(uint16_t aw, uint16_t bp)
 		case 0x134Fu:
 			aw = sound_command_a51_7(bp);
 			break;
+		default:
+			sound_invalid_jump(0x400u + dw);
 		}
 		sound_block(0x006AF);
 		aw = (aw & ~0xFFu) | sound_read8((0xA0000u + (uint16_t)(bp + 2u)) & 0xFFFFFu);
@@ -1687,6 +1689,8 @@ void sound_command_a51_2(uint16_t *p_aw, uint16_t *p_bp)
 		case 0xBE8u:
 			sound_command_af5_14();
 			break;
+		default:
+			sound_invalid_jump(0x400u + dw);
 		}
 		sound_block(0x00EC0);
 		*p_aw = aw;
@@ -2680,6 +2684,8 @@ void sound_sub_012E0(uint16_t bw, uint16_t *p_aw, uint16_t *p_bp)
 	case 0x116Eu:
 		sound_case_100f_7((uint8_t)cw, bw_2, &aw, &bp);
 		break;
+	default:
+		sound_invalid_jump(0x400u + dw);
 	}
 	*p_aw = aw;
 	*p_bp = bp;
@@ -3577,6 +3583,8 @@ void sound_sub_016F5(uint16_t bw, uint16_t *p_aw, uint16_t *p_bp)
 	case 0x148Du:
 		sound_case_1310_7((uint8_t)cw, bw_2, &aw, &bp);
 		break;
+	default:
+		sound_invalid_jump(0x400u + dw);
 	}
 	*p_aw = aw;
 	*p_bp = bp;
@@ -3698,6 +3706,8 @@ void sound_case_1310_6(uint16_t cw, uint16_t bw, uint16_t *p_aw, uint16_t *p_bp)
 	case 0x1433u:
 		sound_case_1369_6(bw_2, &aw, &bp);
 		break;
+	default:
+		sound_invalid_jump(0x400u + dw);
 	}
 	*p_aw = aw;
 	*p_bp = bp;
@@ -4092,6 +4102,8 @@ void sound_case_1310_7(uint8_t cw, uint16_t bw, uint16_t *p_aw, uint16_t *p_bp)
 	case 0x1572u:
 		aw = sound_case_149d_15(aw, bp);
 		break;
+	default:
+		sound_invalid_jump(0x400u + dw);
 	}
 	*p_aw = aw;
 	*p_bp = bp;

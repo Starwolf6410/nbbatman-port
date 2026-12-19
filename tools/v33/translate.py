@@ -99,8 +99,8 @@ class Writer:
             return f"({e[0]} {'/' if name == 'udiv' else '%'} {e[1]})"
         if name == "helper:port_in":
             return f"(uint32_t){PREFIX}_in{bits}(cpu, (uint16_t){e[0]})"
-        if name == "helper:add4s":
-            return f"(uint32_t){PREFIX}_add4s(cpu, {', '.join(e)})"
+        if name in ("helper:add4s", "helper:sub4s", "helper:cmp4s"):
+            return f"(uint32_t){PREFIX}_{name[7:]}(cpu, {', '.join(e)})"
         if name.startswith("helper:"):
             helper = name[7:]
             for operation, constant in SHIFT_NAMES.items():

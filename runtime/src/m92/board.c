@@ -20,12 +20,16 @@ static struct m92_board *the_board;
 
 static m92_time now(const struct m92_board *b) { return m92_scheduler_time(&b->scheduler); }
 
+/* a program met what it cannot run: the host's 'failed' hears of it and the CPU stops (the board runs on, the
+   other CPU too); with no 'failed', the run ends (exit status 3), as the checks want */
 static void failed(struct m92_board *b, const char *what, uint32_t address)
 {
-	if (b->failed)
+	if (b->failed) {
 		b->failed(b->failed_context, what, address);
-	else
-		fprintf(stderr, "m92 board: %s (%05X)\n", what, address);
+		return;
+	}
+	fprintf(stderr, "m92 board: %s (%05X)\n", what, address);
+	exit(3);
 }
 
 /* ---- the uPD71059, MAME's pic8259 (x86 mode as the V33 uses it) ---- */

@@ -95,6 +95,10 @@ void v33_interrupt(struct v33 *cpu, unsigned vector, uint16_t return_ip);
 void v33_halt(struct v33 *cpu);
 uint8_t v33_add4s(struct v33 *cpu, uint32_t count, uint32_t source_base, uint32_t source, uint32_t destination_base,
                   uint32_t destination);
+uint8_t v33_sub4s(struct v33 *cpu, uint32_t count, uint32_t source_base, uint32_t source, uint32_t destination_base,
+                  uint32_t destination);
+uint8_t v33_cmp4s(struct v33 *cpu, uint32_t count, uint32_t source_base, uint32_t source, uint32_t destination_base,
+                  uint32_t destination);
 
 static inline void v33_clk(struct v33 *cpu, int cycles)
 {

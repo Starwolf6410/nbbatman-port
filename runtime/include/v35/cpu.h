@@ -126,6 +126,10 @@ void v35_halt(struct v35 *cpu);
 void v35_fint(struct v35 *cpu);
 uint8_t v35_add4s(struct v35 *cpu, uint32_t count, uint32_t source_base, uint32_t source, uint32_t destination_base,
                   uint32_t destination);
+uint8_t v35_sub4s(struct v35 *cpu, uint32_t count, uint32_t source_base, uint32_t source, uint32_t destination_base,
+                  uint32_t destination);
+uint8_t v35_cmp4s(struct v35 *cpu, uint32_t count, uint32_t source_base, uint32_t source, uint32_t destination_base,
+                  uint32_t destination);
 
 static inline void v35_clk(struct v35 *cpu, int cycles)
 {

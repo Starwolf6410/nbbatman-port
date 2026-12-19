@@ -74,6 +74,8 @@ static inline const uint8_t *sound_rom_at(uint32_t address)
 }
 
 void sound_block(uint32_t address);
+/* a jump to a place the decompiled program has no code for: stops the program with the address */
+void sound_invalid_jump(uint32_t address);
 void sound_cycles(uint32_t cycles);
 void sound_repeat(uint32_t address);
 void sound_interrupts(uint32_t enabled);

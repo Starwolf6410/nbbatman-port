@@ -658,7 +658,8 @@ class Builder:
                 return
             cases = program.sites.get(address)
             if not cases:
-                raise Unsupported(f"{instruction.cs:04X}:{instruction.ip:04X}: {instruction.text}: no known targets")
+                # no target known (a path no trace and no rule reaches): the C stops there, with the address
+                cases = {}
             if exit.ps is not None:
                 # a far jump through memory: on the linear address of the segment and offset it reads
                 block.end = ir.Switch(self.far_address(rewriter, exit.ps, exit.ip), {target: target for target in cases})
@@ -674,10 +675,12 @@ class Builder:
                 call = ir.Call(target=linear(cs, exit.ip.value), return_address=following)
             else:
                 choices = tuple(program.sites.get(address, ()))
-                if not choices:
-                    raise Unsupported(f"{instruction.cs:04X}:{instruction.ip:04X}: {instruction.text}: no known "
-                                      f"targets")
                 segment = exit.ps if exit.ps is not None else ir.const(instruction.cs, 16)
+                if not choices:
+                    # no target known (a path no trace and no rule reaches): the C stops there, with the address
+                    block.statements += [statement for statement in statements if not self.call_push(statement)]
+                    block.end = ir.Switch(self.far_address(rewriter, segment, exit.ip), {})
+                    return
                 call = ir.Call(address=self.far_address(rewriter, segment, exit.ip), choices=choices,
                                return_address=following)
             block.statements.append(call)

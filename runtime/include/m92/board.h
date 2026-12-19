@@ -123,6 +123,8 @@ struct m92_board {
 	void *on_frame_context;
 	/* the V35's writes to its chips, in order (for the checks) */
 	uint64_t chip_writes;
+	/* a program met code it does not have (or another of the runtime's failures): the CPU stops where it was
+	   and the board runs on; null: the run ends (exit status 3) */
 	void (*failed)(void *context, const char *what, uint32_t address);
 	void *failed_context;
 };

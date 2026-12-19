@@ -16,7 +16,7 @@
 #include "m92/inputs.h"
 #include "v33/program.h"
 
-#define MAX_EVENTS 64
+#define MAX_EVENTS 4096
 
 static unsigned char *load(const char *dir, const char *name, size_t size)
 {

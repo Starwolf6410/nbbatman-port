@@ -41,16 +41,24 @@ static struct {
 	struct nbb_coroutine program;
 	void *stack;
 	uint8_t running;
+	uint8_t stopped;             /* the program met what it cannot run (fail): it runs no more until a reset */
 } sound;
 
 #define CPU (&sound.cpu)
+
+static void yield(void);
 
 static void fail(const char *what, uint32_t address)
 {
 	if (CPU->bus.failed)
 		CPU->bus.failed(CPU->bus.host, what, address);
 	fprintf(stderr, "sound program: %s at %05X\n", what, address);
-	exit(3);
+	/* the host heard of it: the program stops here for good (the CPU halted until a reset), where it can */
+	if (!sound.running)
+		exit(3);
+	sound.stopped = 1;
+	for (;;)
+		yield();
 }
 
 /* ---- the time of the blocks ---- */
@@ -346,6 +354,12 @@ uint32_t sound_interrupts_enabled(void)
 	return CPU->f[V35_I];
 }
 
+void sound_invalid_jump(uint32_t address)
+{
+	fprintf(stderr, "sound program: the jump to %05X follows the block at %05X\n", address, sound.previous);
+	fail("a jump to code the decompiled program does not have", address);
+}
+
 void sound_halt(void)
 {
 	fail("HALT (the sound program has none)", sound.previous);
@@ -403,6 +417,7 @@ void sound_program_reset(void)
 	sound.previous = 0xFFFF0;
 	sound.dynamic_count = 0;
 	sound.entering = 0;
+	sound.stopped = 0;
 	replay.repeat = NULL;
 	sound_ds0 = 0;
 	if (sound.stack == NULL)
@@ -427,7 +442,7 @@ void sound_program_set_intp_line(int n, int state)
 
 void sound_program_execute(void)
 {
-	if (CPU->halted) {
+	if (CPU->halted || sound.stopped) {
 		*CPU->icount = 0;
 		return;
 	}

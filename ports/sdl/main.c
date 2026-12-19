@@ -79,6 +79,7 @@ struct app {
 	struct romload regions;
 	struct m92_board *board;
 	char rom_error[256];
+	char stopped[2][64];         /* a program stopped (code the port does not have): what, where (empty: runs) */
 	SDL_AudioStream *audio;
 	float samples[4096];
 #endif
@@ -291,6 +292,17 @@ static void stop_board(struct app *app)
 	}
 }
 
+/* a program met code the port does not have: its CPU stops, and the screen says where until RESET */
+static void board_failed(void *context, const char *what, uint32_t address)
+{
+	struct app *app = context;
+	SDL_Log("stopped: %s at %05X", what, (unsigned)address);
+	if (app->stopped[0][0])
+		return;
+	SDL_snprintf(app->stopped[0], sizeof(app->stopped[0]), "THE GAME STOPPED AT %05X", (unsigned)address);
+	SDL_snprintf(app->stopped[1], sizeof(app->stopped[1]), "%.60s", what);
+}
+
 static bool start_board(struct app *app)
 {
 	if (!app->regions.memory)
@@ -306,8 +318,11 @@ static bool start_board(struct app *app)
 		app->picture = NULL;
 	}
 	layout(app);
+	app->stopped[0][0] = app->stopped[1][0] = 0;
 	if (!app->board)
 		return false;
+	app->board->failed = board_failed;
+	app->board->failed_context = app;
 	if (app->audio)
 		SDL_ClearAudioStream(app->audio);
 	return true;
@@ -549,6 +564,31 @@ static void draw(struct app *app)
 	SDL_FRect source = {0, 0, (float)app->picture_w, GAME_HEIGHT};
 	SDL_FRect destination = {((float)w - dw) / 2, ((float)h - dh) / 2, dw, dh};
 	SDL_RenderTexture(r, app->picture, &source, &destination);
+#ifdef NBBATMAN_GAME
+	if (app->stopped[0][0]) {
+		/* the message over the picture, as large as fits: what stopped, where, what to do */
+		const char *lines[] = {app->stopped[0], app->stopped[1], "PLEASE REPORT THIS ADDRESS ON GITHUB.",
+		                       "MENU, THEN RESET GAME, STARTS IT AGAIN."};
+		size_t longest = 0;
+		for (int n = 0; n < 4; n++)
+			longest = SDL_max(longest, SDL_strlen(lines[n]));
+		const float lw = 8.0f * (float)longest, lh = 12.0f * 4.0f + 8.0f;
+		float scale = SDL_floorf((float)w / (lw + 32.0f));
+		if (scale < 1)
+			scale = 1;
+		if (scale > 4)
+			scale = 4;
+		float x = ((float)w / scale - lw) / 2, y = ((float)h / scale - lh) / 2;
+		SDL_SetRenderScale(r, scale, scale);
+		SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+		SDL_SetRenderDrawColor(r, 0, 0, 0, 200);
+		SDL_RenderFillRect(r, &(SDL_FRect){x - 8, y - 8, lw + 16, lh + 8});
+		for (int n = 0; n < 4; n++)
+			text(r, x + (lw - 8.0f * (float)SDL_strlen(lines[n])) / 2, y + 12.0f * (float)n + (n >= 2 ? 8.0f : 0.0f),
+			     lines[n], n == 0 ? (SDL_FColor){1, 0.3f, 0.3f, 1} : (SDL_FColor){1, 1, 1, 1});
+		SDL_SetRenderScale(r, 1, 1);
+	}
+#endif
 	touch_draw(r, &app->touch);
 	SDL_RenderPresent(r);
 }

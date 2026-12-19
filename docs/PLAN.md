@@ -24,11 +24,49 @@ the game.
      (`tools/v33/compare_with_mame.py`)
 2. **Static analysis** — the main program's code from its reset and interrupt vectors and `symbols.txt`, with its
    listing (`tools/disassemble.py`). The reference's traces give the targets of the indirect jumps and calls
-   (`tools/traces_to_symbols.py` writes them into `symbols.txt` as `targets` lines): with them the analysis finds
-   23,451 instructions in 539 functions, every one of the 20,111 the game ran in the traces (attract mode with its
-   demo play, a game into stage 1, the service mode). Three call sites in the boot program (segment 7000) were
-   never taken; nothing runs in the bank's window. To do: longer traces (later stages, the ending, the test menu's
-   pages). The sound program's (`tools/disassemble_sound.py`, `sound_symbols.txt`): 1854 instructions from the
+   (`tools/traces_to_symbols.py` writes them into `symbols.txt` as `targets` lines), but a game reaches only some
+   of them: the rest the analysis finds in the code itself. The game is a set of tasks; the main loop calls each
+   at its resume point (0000:29B7, CALL FAR [0] through the task's block), which the task sets as it goes:
+   - immediates: MOV WORD [0], IP (and [2], CS), through DS1 for a task it starts, through [BP+0] for a new
+     task's block, and any far pointer MOV [D], IP / MOV [D+2], CS a task keeps to copy into [0] later;
+   - tables in the code's segment: LDEA IX, [IX+TABLE]; MOV AW, PS:[IX]; CMP AW, -1; MOV [0], AW (a table runs to
+     the next one), and far pointers a new task copies (ADD BW, TABLE ... MOV [BP+0], AW; MOV [BP+2], AW);
+   - the scripts: 0000:399F starts a script that 0000:39E5 interprets, op by op (`script_records`); its op 8
+     calls far through the script and its ops 6 and 7 write the task's resume point;
+   - the spawner (the task at 0000:A06F) reads lists (`spawner_records`, from its [90h], [92h] or the table at
+     0000:9AB2) whose op 6 starts a task at a far pointer of the list and op 8 calls one;
+   - a far pointer handed over in IX, IY (MOV IX, IP; MOV IY, CS) to the code that sets tasks' resume points;
+   - the display lists 0000:704D interprets (`list_targets`): its op 2 calls code that sits right after the op
+     and says where the list goes on, its op 4 calls far through the list;
+   - the stage lists 0000:5A50 interprets (`stage_targets`), one for each part of a stage in the stage table at
+     0000:5F48: each enemy's record has the far pointer its task starts at (0000:5B31), and the list's op 0
+     calls far; from the table the analysis reaches every stage's enemies, which the traces (stage 1) do not;
+   - the words a record hands a new task (a stage record's bytes from +0Eh go to its [90h] on, the spawner's op 6
+     gives [90h]-[96h]), for its calls through those variables; 0000:E761's records (its [90h], set just
+     before), each a new task and a near call; the players' tasks, from a table that a table of tables picks
+     (`nested_far_tables`); the far tables MOV BW, TABLE names before a BR FAR PS:[BW+IX]; a script's op 6 that
+     writes a task variable other than its resume point; a near call or jump through a table (CALL WORD
+     PS:[IX+TABLE], or ADD BW, TABLE before CALL WORD PS:[BW]) with targets known already, to the next table
+     its segment reads that way, near those;
+     a global's near pointer (CALL WORD SS:[D]) from the immediates written to it;
+   - and since the game has more interpreters of its own than these, each far call through data (CALL FAR
+     [mem], but the scheduler's) takes every far call's target the analysis knows, direct or found above: 809
+     functions, so a list that no rule above reads still calls code the C has.
+   BR FAR [0] (a task going on at once where it resumes) takes the scheduler's targets; BR [0] the IPs written
+   just before it; a jump through a table masked just before (AND BW, 3) the table's entries. Each target found
+   so is kept only where it reads as code (`plausible`: no invalid opcode, none of the opcodes the game never
+   runs, no instruction inside one already found); two found in the same round can still cut into each other,
+   so one that starts inside another instruction is dropped and the analysis run again without it, and the
+   analysis checks that no byte decodes as two instructions. With the reference's traces of 9 plays (a scripted
+   game into stage 1's second part, and eight random 30,000-frame games with each character and continues) the
+   analysis finds 66,296 instructions, all 33,374 the game ran in them, and 3,449 resume points; 134 random
+   games of 30,000 frames on the C board found what the rules above now cover, and the last 13 of them run to
+   the end. Eight near calls through a task variable its code computes (4000:A14D and six more in 4000:A1xx-AB43,
+   5000:4DEA) have no target or one only, and a script the analysis does not reach gives 5000:4DEA another. An
+   indirect jump or call that no trace and no rule gives a target is still written, with none. The decompiled
+   C stops loudly at a target it does not have (`v33_invalid_jump`, with the address and the block before it);
+   the app shows that address on the screen and stops the CPU, rather than the game going on with a task that
+   never runs. To do: longer traces (later stages, the ending, the test menu's pages). The sound program's (`tools/disassemble_sound.py`, `sound_symbols.txt`): 1854 instructions from the
    V35's reset and vectors, its dispatcher's six tables and the targets the reference saw (`m92ref --sound-edges`),
    every one of the 1575 it ran in the traces; two bytes the decryption leaves unknown run as NOP, as in MAME
 3. **The reference** (`m92ref`) — done, and identical to MAME: MAME's V33 and V35 cores, unchanged, on a stand-in

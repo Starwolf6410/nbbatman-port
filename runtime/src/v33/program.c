@@ -45,14 +45,22 @@ static struct {
 	struct nbb_coroutine program;
 	void *stack;
 	uint8_t started, running;
+	uint8_t stopped;             /* the program met what it cannot run (fail): it runs no more until a reset */
 } v33;
+
+static void yield(void);
 
 static void fail(const char *what, uint32_t address)
 {
 	if (v33.bus.failed)
 		v33.bus.failed(v33.bus.host, what, address);
 	fprintf(stderr, "v33 program: %s at %05X\n", what, address);
-	exit(3);
+	/* the host heard of it: the program stops here for good (the CPU halted until a reset), where it can */
+	if (!v33.running)
+		exit(3);
+	v33.stopped = 1;
+	for (;;)
+		yield();
 }
 
 /* ---- the time of the blocks ---- */
@@ -356,6 +364,12 @@ void v33_runtime_function(uint32_t address)
 	fail("the program's error screen (a divide error or a bad state)", address);
 }
 
+void v33_invalid_jump(uint32_t address)
+{
+	fprintf(stderr, "v33 program: the jump to %05X follows the block at %05X\n", address, v33.previous);
+	fail("a jump to code the decompiled program does not have", address);
+}
+
 /* the task's end: SP back to the main loop's, then 'jump', the block of the jump into the loop, which runs as
    every block does before the loop goes on where it caught the task */
 void v33_task_exit(uint32_t jump)
@@ -424,22 +438,50 @@ void port_out16(uint32_t port, uint32_t value)
 	v33.bus.out8(v33.bus.host, (uint16_t)(port + 1), (uint8_t)(value >> 8));
 }
 
-uint32_t v33_add4s(uint32_t count, uint32_t source_base, uint32_t source, uint32_t destination_base,
-                   uint32_t destination)
+enum bcd_string { BCD_ADD, BCD_SUB, BCD_CMP };
+
+/* MAME's ADD4S, SUB4S and CMP4S: (CL + 1) / 2 bytes of packed BCD, the lowest first; Z (bit 0, every byte of
+   the result 0) and CY (bit 1, the last carry or borrow) */
+static uint32_t bcd_string(enum bcd_string operation, uint32_t count, uint32_t source_base, uint32_t source, uint32_t destination_base, uint32_t destination)
 {
 	unsigned nonzero = 0, carry = 0;
 	for (uint32_t n = 0; n < count; n++) {
 		const unsigned a = v33_read8(source_base + source), b = v33_read8(destination_base + destination);
-		unsigned total = (a >> 4) * 10 + (a & 15) + (b >> 4) * 10 + (b & 15) + carry;
-		carry = total > 99;
-		total %= 100;
+		const int s = (int)((a >> 4) * 10 + (a & 15)), d = (int)((b >> 4) * 10 + (b & 15));
+		int total;
+		if (operation == BCD_ADD) {
+			total = s + d + (int)carry;
+			carry = total > 99;
+			total %= 100;
+		} else {
+			total = d - (s + (int)carry);
+			carry = total < 0;
+			if (carry)
+				total += 100;
+		}
 		const uint8_t digits = (uint8_t)((total / 10) << 4 | total % 10);
-		v33_write8(destination_base + destination, digits);
+		if (operation != BCD_CMP)
+			v33_write8(destination_base + destination, digits);
 		nonzero |= digits;
 		source++;
 		destination++;
 	}
 	return (nonzero ? 0 : 1) | carry << 1;
+}
+
+uint32_t v33_add4s(uint32_t count, uint32_t source_base, uint32_t source, uint32_t destination_base, uint32_t destination)
+{
+	return bcd_string(BCD_ADD, count, source_base, source, destination_base, destination);
+}
+
+uint32_t v33_sub4s(uint32_t count, uint32_t source_base, uint32_t source, uint32_t destination_base, uint32_t destination)
+{
+	return bcd_string(BCD_SUB, count, source_base, source, destination_base, destination);
+}
+
+uint32_t v33_cmp4s(uint32_t count, uint32_t source_base, uint32_t source, uint32_t destination_base, uint32_t destination)
+{
+	return bcd_string(BCD_CMP, count, source_base, source, destination_base, destination);
 }
 
 /* ---- the board's side ---- */
@@ -467,6 +509,7 @@ void v33_program_reset(void)
 	v33.prefetch_count = 0;
 	v33.prefetch_reset = 1;
 	v33.pending_irq = v33.irq_state = v33.nmi_state = v33.no_interrupt = v33.halted = v33.interrupts = 0;
+	v33.stopped = 0;
 	v33.previous = 0xFFFF0;
 	v33.dynamic_count = 0;
 	v33.entering = 0;
@@ -501,7 +544,7 @@ void v33_program_set_nmi_line(int state)
 
 void v33_program_execute(void)
 {
-	if (v33.halted) {
+	if (v33.halted || v33.stopped) {
 		*v33.icount = 0;
 		return;
 	}

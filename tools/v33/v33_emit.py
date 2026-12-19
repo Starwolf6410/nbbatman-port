@@ -16,6 +16,7 @@ the sound RAM (0xA0000-0xA3FFF) its variables (SOUND_RAM8, SOUND_RAM16), the sou
 tables (SOUND_ROM8, SOUND_ROM16), the GA20 and the YM2151 the board's; FINT (the end of an interrupt's service,
 which the V35's own interrupt controller keeps) is sound_fint().
 """
+from decompiler import cpu
 from decompiler import cprint
 from decompiler import emit
 from decompiler import memory
@@ -152,6 +153,11 @@ class V33Writer(emit.FunctionWriter):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.printer = V33Printer(self)
+        # a parameter the function never reads (it only overwrites the register) has the core's default width,
+        # 32: the register's own, 16, so that the C variable that has its name takes a call's pointer to it
+        widths = self.emitter.param_widths.get(self.function.entry, {})
+        for register, width in widths.items():
+            widths[register] = min(width, cpu.current.register_bits.get(register, 32))
 
     def statement(self, statement):
         if isinstance(statement, ir.Store):
