@@ -956,6 +956,39 @@ def task_jumps(analysis, window=0x40):
     return found
 
 
+def table_variables(analysis, back=6):
+    """A task variable loaded from a table of near pointers: MOV AW, PS:[BW+TABLE] (or [IX+TABLE]) then MOV
+    [D], AW (2E 8B 87/84 table, A3 d, d below 100h), the index masked a few instructions before it (AND AW, N:
+    25 n 00, or 83 E0 n, n + 1 a power of two), which gives the table's length. Its entries go to
+    TASK_VARIABLES for the calls through the variable."""
+    for address, instruction in analysis.instructions.items():
+        raw = instruction.bytes
+        if len(raw) != 5 or raw[:3] not in (b"\x2E\x8B\x87", b"\x2E\x8B\x84"):
+            continue
+        store = analysis.instructions.get(address + 5)
+        if store is None or len(store.bytes) != 3 or store.bytes[0] != 0xA3 or store.bytes[2] != 0:
+            continue
+        mask, at = None, address
+        for _ in range(back):
+            previous = next((analysis.instructions[at - size] for size in range(1, 7)
+                             if at - size in analysis.instructions and
+                             analysis.instructions[at - size].length == size), None)
+            if previous is None:
+                break
+            at -= previous.length
+            if previous.bytes[:1] == b"\x25" and len(previous.bytes) == 3 and previous.bytes[2] == 0:
+                mask = previous.bytes[1]
+            elif previous.bytes[:2] == b"\x83\xE0" and len(previous.bytes) == 3:
+                mask = previous.bytes[2]
+            if mask is not None:
+                break
+        if mask is None or mask & (mask + 1) or mask > 0x3F:
+            continue
+        table, cs = raw[3] | raw[4] << 8, instruction.cs
+        TASK_VARIABLES.setdefault((cs, store.bytes[1]), set()).update(
+            word_at(analysis, cs, table + 2 * index) for index in range(mask + 1))
+
+
 def variable_calls(analysis, near=0x100):
     """A near call or jump through a task's variable, CALL / BR WORD [D] (FF 16 d, FF 26 d), or a global's
     (SS:[D]): the IPs the code of its segment writes there with immediates (MOV WORD [D], IP: C7 06 d ip, through
@@ -1143,6 +1176,7 @@ def analyze_once(source, rejected):
         list_calls, list_far_calls = list_targets(analysis)
         stage_calls, staged = stage_targets(analysis)
         recorded, record_calls = record_tasks(analysis)
+        table_variables(analysis)
         action_calls = action_targets(analysis)
         for site, targets in [(SCHEDULER, task_targets(analysis) | task_tables(analysis) | far_pointers(analysis) |
                                far_tables(analysis) | resumes | spawned | staged | recorded |

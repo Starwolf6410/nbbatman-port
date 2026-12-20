@@ -422,6 +422,15 @@ void sub_2CFE3(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 	case 0xE708u:
 		sub_2E708(&cw, &dw_2, &bw, &bp, &ix, &ds1);
 		break;
+	case 0xE746u:
+		sub_2E746(&cw, &dw_2, &bw, &bp, &ix, &ds1);
+		break;
+	case 0xE784u:
+		sub_2E784(&cw, &dw_2, &bw, &bp, &ix, &ds1);
+		break;
+	case 0xE7C2u:
+		sub_2E7C2(&cw, &dw_2, &bw, &bp, &ix, &ds1);
+		break;
 	default:
 		v33_invalid_jump(0x20000u + v33_read16(((ds0 << 4) + 0x94u) & 0xFFFFFu));
 	}
@@ -1527,8 +1536,17 @@ void sub_2D4E4(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 	case 0xBEu:
 		sub_200BE(aw, cw, dw, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
 		break;
+	case 0xE708u:
+		sub_2E708(&cw, &dw, &bw, &bp, &ix, &ds1);
+		break;
 	case 0xE746u:
 		sub_2E746(&cw, &dw, &bw, &bp, &ix, &ds1);
+		break;
+	case 0xE784u:
+		sub_2E784(&cw, &dw, &bw, &bp, &ix, &ds1);
+		break;
+	case 0xE7C2u:
+		sub_2E7C2(&cw, &dw, &bw, &bp, &ix, &ds1);
 		break;
 	default:
 		v33_invalid_jump(0x20000u + v33_read16(((ds0 << 4) + 0x94u) & 0xFFFFFu));
@@ -1894,6 +1912,15 @@ void sub_2D710(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 		break;
 	case 0xE708u:
 		sub_2E708(&cw, &dw_2, &bw, &bp, &ix, &ds1);
+		break;
+	case 0xE746u:
+		sub_2E746(&cw, &dw_2, &bw, &bp, &ix, &ds1);
+		break;
+	case 0xE784u:
+		sub_2E784(&cw, &dw_2, &bw, &bp, &ix, &ds1);
+		break;
+	case 0xE7C2u:
+		sub_2E7C2(&cw, &dw_2, &bw, &bp, &ix, &ds1);
 		break;
 	default:
 		v33_invalid_jump(0x20000u + v33_read16(((ds0 << 4) + 0x94u) & 0xFFFFFu));
