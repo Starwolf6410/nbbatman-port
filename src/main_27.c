@@ -2,11 +2,262 @@
  *    Name:        main_27.c
  *    Description: the main program's functions, part 27 (in the order of their addresses)
  *    Created:     18-12-2026
- *    Modified:    19-12-2026
+ *    Modified:    20-12-2026
  *
  *    Ninja Baseball Bat Man: the main program (the V33's) decompiled into C by tools/v33/decompile.py.
  */
 #include "game.h"
+
+void sub_3B99F(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, uint16_t *p_bp, uint16_t *p_ix, uint16_t *p_iy, uint16_t *p_ds1, uint32_t *p_direction)
+{
+	uint32_t direction = *p_direction;
+	uint32_t carry = 0, parity = 0, aux_carry = 0, zero = 0, negative = 0, overflow = 0;
+	uint16_t aw = 0, bp = 0, bw = 0, cw = 0, ds1 = 0, dw = 0, ignored16 = 0, ix = 0, iy = 0;
+
+	v33_block(0x3B99F);
+	v33_write8(((ds0 << 4) + 0xA3u) & 0xFFFFFu, 2u);
+	ix = 0xAB1Eu;
+	iy = 0x3000u;
+	sub_0399F(ix, iy, &ignored16, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
+	v33_block(0x3B9AF);
+	*p_aw = aw;
+	*p_cw = cw;
+	*p_dw = dw;
+	*p_bw = bw;
+	*p_bp = bp;
+	*p_ix = ix;
+	*p_iy = iy;
+	*p_ds1 = ds1;
+	sub_3B9C2(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+	*p_direction = direction;
+}
+
+void sub_3B9B2(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, uint16_t *p_bp, uint16_t *p_ix, uint16_t *p_iy, uint16_t *p_ds1, uint32_t *p_direction)
+{
+	uint32_t direction = *p_direction;
+	uint32_t carry = 0, parity = 0, aux_carry = 0, zero = 0, negative = 0, overflow = 0;
+	uint16_t aw = 0, bp = 0, bw = 0, cw = 0, ds1 = 0, dw = 0, ignored16 = 0, ix = 0, iy = 0;
+
+	v33_block(0x3B9B2);
+	v33_write8(((ds0 << 4) + 0xA3u) & 0xFFFFFu, 0u);
+	ix = 0xAB1Eu;
+	iy = 0x3000u;
+	sub_0399F(ix, iy, &ignored16, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
+	*p_aw = aw;
+	*p_cw = cw;
+	*p_dw = dw;
+	*p_bw = bw;
+	*p_bp = bp;
+	*p_ix = ix;
+	*p_iy = iy;
+	*p_ds1 = ds1;
+	sub_3B9C2(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+	*p_direction = direction;
+}
+
+void sub_3B9C2(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, uint16_t *p_bp, uint16_t *p_ix, uint16_t *p_iy, uint16_t *p_ds1, uint32_t *p_direction)
+{
+	uint32_t direction = *p_direction;
+	uint32_t carry = 0, parity = 0, aux_carry = 0, zero = 0, negative = 0, overflow = 0;
+	uint16_t aw = 0, bp = 0, bw = 0, cw = 0, ds1 = 0, dw = 0, ignored16 = 0, ignored16_2 = 0, ignored16_3 = 0, ix = 0, iy = 0;
+
+	v33_block(0x3B9C2);
+	v33_write16((uint32_t)v33_read16(((ds0 << 4) + 0x90u) & 0xFFFFFu) << 4, 0xBCECu);
+	v33_write16((uint32_t)v33_read16(((ds0 << 4) + 0x92u) & 0xFFFFFu) << 4, 0xBCECu);
+	sub_2034A(&ignored16, &ignored16_2, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
+	v33_block(0x3B9DD);
+	sub_2113A(&ignored16_3, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
+	v33_block(0x3B9E2);
+	aw = 0xFFE0u;
+	bw = 0x200u;
+	zero = (v33_read16(((ds0 << 4) + 0xCu) & 0xFFFFFu) & 0x100u) == 0u;
+	if ((zero ^ 1u) == 0u)
+	{
+		v33_block(0x3B9F0);
+		aw = 0u - aw;
+		bw = 0u - bw;
+	}
+	v33_block(0x3B9F4);
+	v33_write16(((ds0 << 4) + 0x64u) & 0xFFFFFu, aw);
+	v33_write16(((ds0 << 4) + 0x2Cu) & 0xFFFFFu, bw);
+	v33_write16(ds0 << 4, 0xBA07u);
+	v33_write16(((ds0 << 4) + 2u) & 0xFFFFFu, 0x3000u);
+	*p_aw = aw;
+	*p_cw = cw;
+	*p_dw = dw;
+	*p_bw = bw;
+	*p_bp = bp;
+	*p_ix = ix;
+	*p_iy = iy;
+	*p_ds1 = ds1;
+	sub_3BA07(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+	*p_direction = direction;
+}
+
+void sub_3BA07(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, uint16_t *p_bp, uint16_t *p_ix, uint16_t *p_iy, uint16_t *p_ds1, uint32_t *p_direction)
+{
+	uint32_t direction = *p_direction;
+	uint32_t carry = 0, parity = 0, aux_carry = 0, zero = 0, negative = 0, overflow = 0;
+	uint16_t aw = 0, bp = 0, bw = 0, cw = 0, ds1 = 0, dw = 0, ignored16 = 0, ignored16_2 = 0, ignored16_3 = 0, ignored16_4 = 0, ignored16_5 = 0, ignored16_6 = 0, ignored16_7 = 0, ignored16_8 = 0, ix = 0, iy = 0;
+	uint16_t stack = 0;
+
+	v33_block(0x3BA07);
+	stack = v33_read16(((ds0 << 4) + 0xCu) & 0xFFFFFu);
+	v33_write16(((ds0 << 4) + 0xCu) & 0xFFFFFu, v33_read16(((ds0 << 4) + 0xCu) & 0xFFFFFu) & 0xDFFFu);
+	sub_20030(direction, &ignored16, &ignored16_2, &ignored16_3, &ignored16_4, &ignored16_5, &ignored16_6, &ignored16_7, &ignored16_8, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
+	v33_block(0x3BA16);
+	v33_write16(((ds0 << 4) + 0xCu) & 0xFFFFFu, stack);
+	sub_3DBE6(&aw, &cw, &dw, &ignored16_4, &bp, &ix, &ignored16_7, &ignored16_8, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
+	v33_block(0x3BA1F);
+	aw = (aw & ~0xFFu) | v33_read8(((ds0 << 4) + 0xA3u) & 0xFFFFFu);
+	v33_write8(((ds0 << 4) + 0x8Fu) & 0xFFFFFu, (uint8_t)aw);
+	sub_03C9A(&aw, &cw, &dw, &bw, &bp, &ix, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow, &direction);
+	v33_block(0x3BA2A);
+	if ((carry ^ 1u) == 0u)
+	{
+		v33_block(0x3BA2C);
+		v33_write16(ds0 << 4, 0xBA36u);
+	}
+	v33_block(0x3BA32);
+	sub_3C07F(&aw, &cw, &dw, &bw, &bp, &ix, &iy, &ds1);
+	v33_block(0x3BA35);
+	*p_aw = aw;
+	*p_cw = cw;
+	*p_dw = dw;
+	*p_bw = bw;
+	*p_bp = bp;
+	*p_ix = ix;
+	*p_iy = iy;
+	*p_ds1 = ds1;
+	*p_direction = direction;
+}
+
+void sub_3BA36(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, uint16_t *p_bp, uint16_t *p_ix, uint16_t *p_iy, uint16_t *p_ds1, uint32_t *p_direction)
+{
+	uint32_t direction = *p_direction;
+	uint16_t aw = 0, bp = 0, bw = 0, cw = 0, ds1 = 0, dw = 0, ix = 0, iy = 0;
+
+	v33_block(0x3BA36);
+	v33_write8(((ds0 << 4) + 0xA3u) & 0xFFFFFu, 0u);
+	v33_write16(((ds0 << 4) + 0xCu) & 0xFFFFFu, v33_read16(((ds0 << 4) + 0xCu) & 0xFFFFFu) ^ 0x100u);
+	*p_aw = aw;
+	*p_cw = cw;
+	*p_dw = dw;
+	*p_bw = bw;
+	*p_bp = bp;
+	*p_ix = ix;
+	*p_iy = iy;
+	*p_ds1 = ds1;
+	sub_3B266(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+	*p_direction = direction;
+}
+
+void sub_3BA44(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, uint16_t *p_bp, uint16_t *p_ix, uint16_t *p_iy, uint16_t *p_ds1, uint32_t *p_direction)
+{
+	uint32_t direction = *p_direction;
+	uint32_t carry = 0, parity = 0, aux_carry = 0, zero = 0, negative = 0, overflow = 0;
+	uint16_t aw = 0, bp = 0, bw = 0, cw = 0, ds1 = 0, dw = 0, ignored16 = 0, ix = 0, iy = 0;
+
+	v33_block(0x3BA44);
+	v33_write8(((ds0 << 4) + 0xA3u) & 0xFFFFFu, 0u);
+	sub_2113A(&ignored16, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
+	v33_block(0x3BA4E);
+	ix = 0xAEC9u;
+	iy = 0x3000u;
+	sub_0399F(ix, iy, &ignored16, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
+	v33_block(0x3BA59);
+	v33_write16((uint32_t)v33_read16(((ds0 << 4) + 0x90u) & 0xFFFFFu) << 4, 0xBCECu);
+	v33_write16((uint32_t)v33_read16(((ds0 << 4) + 0x92u) & 0xFFFFFu) << 4, 0xBCECu);
+	v33_write16(ds0 << 4, 0xBA7Bu);
+	v33_write16(((ds0 << 4) + 2u) & 0xFFFFFu, 0x3000u);
+	*p_aw = aw;
+	*p_cw = cw;
+	*p_dw = dw;
+	*p_bw = bw;
+	*p_bp = bp;
+	*p_ix = ix;
+	*p_iy = iy;
+	*p_ds1 = ds1;
+	sub_3BA7B(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+	*p_direction = direction;
+}
+
+void sub_3BA7B(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, uint16_t *p_bp, uint16_t *p_ix, uint16_t *p_iy, uint16_t *p_ds1, uint32_t *p_direction)
+{
+	uint32_t direction = *p_direction;
+	uint32_t carry = 0, parity = 0, aux_carry = 0, zero = 0, negative = 0, overflow = 0;
+	uint16_t aw = 0, bp = 0, bw = 0, cw = 0, ds1 = 0, dw = 0, ignored16 = 0, ignored16_2 = 0, ignored16_3 = 0, ix = 0, iy = 0;
+
+	v33_block(0x3BA7B);
+	sub_3DDF4(&ignored16, &ignored16_2, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
+	v33_block(0x3BA80);
+	sub_3C062(&ignored16, &cw, &dw, &bw, &bp, &ignored16_3, &iy, &ds1, &carry, &direction);
+	v33_block(0x3BA83);
+	if ((carry ^ 1u) == 0u)
+	{
+		v33_block(0x3BA85);
+		v33_write16(ds0 << 4, 0xB266u);
+	}
+	v33_block(0x3BA8B);
+	sub_3C072(&aw, &cw, &dw, &bw, &bp, &ix, &iy, &ds1);
+	v33_block(0x3BA8E);
+	*p_aw = aw;
+	*p_cw = cw;
+	*p_dw = dw;
+	*p_bw = bw;
+	*p_bp = bp;
+	*p_ix = ix;
+	*p_iy = iy;
+	*p_ds1 = ds1;
+	*p_direction = direction;
+}
+
+void sub_3BA9B(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, uint16_t *p_bp, uint16_t *p_ix, uint16_t *p_iy, uint16_t *p_ds1, uint32_t *p_direction)
+{
+	uint32_t direction = *p_direction;
+	uint32_t carry = 0, parity = 0, aux_carry = 0, zero = 0, negative = 0, overflow = 0;
+	uint16_t aw = 0, bp = 0, bw = 0, cw = 0, ds1 = 0, dw = 0, ignored16 = 0, ignored16_2 = 0, ignored16_3 = 0, ix = 0, iy = 0;
+
+	v33_block(0x3BA9B);
+	sub_3DDF4(&ignored16, &ignored16_2, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
+	v33_block(0x3BAA0);
+	sub_3C062(&aw, &cw, &dw, &bw, &bp, &ignored16_3, &iy, &ds1, &carry, &direction);
+	v33_block(0x3BAA3);
+	v33_write16(((ds0 << 4) + 0x60u) & 0xFFFFFu, 0xB076u);
+	zero = v33_read8(((ds0 << 4) + 0x6Au) & 0xFFFFFu) == 0u;
+	if ((zero ^ 1u) == 0u)
+	{
+		v33_block(0x3BAB0);
+		v33_write16(ds0 << 4, 0xBAD2u);
+	}
+	v33_block(0x3BAB6);
+	sub_20116(&aw, &cw, &dw, &bw, &bp, &ix, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
+	v33_block(0x3BABB);
+	carry = ix < 5u;
+	if (carry == 0u)
+	{
+		v33_block(0x3BAC0);
+		ix = ((uint32_t)ix << 1) - 0x4FBAu;
+		aw = ROM16(rom_30000_ADDRESS + ix);
+		v33_cycles(ix & 1u ? 7u : 5u);
+		zero = (uint16_t)(aw + 1u) == 0u;
+		if (zero == 0u)
+		{
+			v33_block(0x3BACE);
+			v33_write16(ds0 << 4, aw);
+		}
+	}
+	v33_block(0x3BAD1);
+	*p_aw = aw;
+	*p_cw = cw;
+	*p_dw = dw;
+	*p_bw = bw;
+	*p_bp = bp;
+	*p_ix = ix;
+	*p_iy = iy;
+	*p_ds1 = ds1;
+	*p_direction = direction;
+}
 
 void sub_3BAD2(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, uint16_t *p_bp, uint16_t *p_ix, uint16_t *p_iy, uint16_t *p_ds1, uint32_t *p_direction)
 {
@@ -2670,6 +2921,18 @@ void sub_3C62D(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			*p_iy = iy_2;
 			*p_ds1 = ds1;
 			sub_0065A(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x00284Fu:
+			*p_aw = aw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_ds1 = ds1;
+			sub_0284F(direction, p_aw, p_bp, p_ix, p_ds1);
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_iy = iy;
 			*p_direction = direction;
 			return;
 		case 0x002953u:
@@ -28794,6 +29057,42 @@ void sub_3C62D(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			*p_iy = iy_2;
 			*p_ds1 = ds1;
 			sub_39877(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x0398ECu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_398EC(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x039900u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_39900(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x03993Bu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_3993B(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
 			*p_direction = direction;
 			return;
 		case 0x03998Au:
@@ -37510,6 +37809,30 @@ void sub_3C62D(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			sub_4FD19(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
 			*p_direction = direction;
 			return;
+		case 0x04FD82u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			sub_4FD82(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy);
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x04FDAEu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_4FDAE(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
 		case 0x050749u:
 			*p_aw = aw;
 			*p_cw = cw_2;
@@ -41002,6 +41325,306 @@ void sub_3C62D(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			sub_59A8E(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
 			*p_direction = direction;
 			return;
+		case 0x059B4Cu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_ds1 = ds1;
+			sub_59B4C(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x059B5Bu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_ds1 = ds1;
+			sub_59B5B(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x059B98u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_ds1 = ds1;
+			sub_59B98(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x059BDDu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_ds1 = ds1;
+			sub_59BDD(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x059BEDu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_ds1 = ds1;
+			sub_59BED(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x059C19u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			*p_ds1 = ds1;
+			sub_59C19(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x059C95u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_59C95(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x059CF2u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_59CF2(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x059D03u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			sub_59D03(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix);
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x059D37u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			sub_59D37(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix);
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x059D4Bu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			sub_59D4B(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix);
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x059DA2u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_ds1 = ds1;
+			sub_59DA2(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x059E84u:
+			sub_59E84();
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x059E97u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_59E97(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x059F04u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_59F04(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x059F18u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_59F18(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x059F73u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_59F73(p_aw, p_cw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_dw = dw;
+			*p_direction = direction;
+			return;
+		case 0x059F87u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_59F87(p_aw, p_cw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_dw = dw;
+			*p_direction = direction;
+			return;
+		case 0x059FC6u:
+			sub_59FC6();
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x059FD9u:
+			aw = sub_59FD9(ds1);
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x059FE0u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_ds1 = ds1;
+			sub_59FE0(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x05A04Bu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_ds1 = ds1;
+			sub_5A04B(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x05A08Du:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_ds1 = ds1;
+			sub_5A08D(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x05A09Au:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_ds1 = ds1;
+			sub_5A09A(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x05A0BCu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_ds1 = ds1;
+			sub_5A0BC(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
 		case 0x05A15Fu:
 			*p_aw = aw;
 			*p_cw = cw_2;
@@ -41072,6 +41695,774 @@ void sub_3C62D(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			*p_dw = dw;
 			*p_bw = bw;
 			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x05A715u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5A715(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05A7BCu:
+			*p_aw = aw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			sub_5A7BC(p_aw, p_dw, p_bw, p_bp, p_ix, p_iy);
+			*p_cw = cw;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05A81Eu:
+			sub_5A81E();
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05A837u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5A837(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05A83Du:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			sub_5A83D(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix);
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05A879u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			sub_5A879(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix);
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05A896u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			sub_5A896(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix);
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05A8CFu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5A8CF(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05A930u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_5A930(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05A9BAu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_5A9BA(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05A9F7u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5A9F7(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05AA4Du:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_5AA4D(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05AA85u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_ds1 = ds1;
+			sub_5AA85(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x05AA99u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5AA99(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05AAE0u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5AAE0(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05AAF9u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5AAF9(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05AB7Cu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5AB7C(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05ABD2u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5ABD2(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05AC33u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5AC33(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05AC96u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5AC96(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B0F5u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B0F5(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05B189u:
+			*p_aw = aw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			sub_5B189(p_aw, p_dw, p_bw, p_bp);
+			*p_cw = cw;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05B1E3u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_5B1E3(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B1F9u:
+			sub_5B1F9();
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05B22Au:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_5B22A(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B237u:
+			sub_5B237();
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05B238u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			sub_5B238(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix);
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05B26Eu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			sub_5B26E(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix);
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05B28Bu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			sub_5B28B(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix);
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05B2C4u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B2C4(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05B325u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_5B325(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05B3ADu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_5B3AD(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05B3E7u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B3E7(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05B43Du:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_5B43D(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05B459u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_5B459(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05B49Cu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_ds1 = ds1;
+			sub_5B49C(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x05B4B3u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B4B3(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B555u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B555(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B59Cu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B59C(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B5BEu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B5BE(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B627u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B627(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B63Eu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B63E(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B673u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B673(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B6A1u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B6A1(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B6DAu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B6DA(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B6F1u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B6F1(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B70Au:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B70A(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B759u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B759(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B765u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B765(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B798u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B798(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B7ABu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B7AB(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B7CEu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B7CE(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B800u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B800(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B817u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B817(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B837u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B837(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B85Fu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B85F(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B871u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B871(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B89Eu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B89E(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B8B1u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B8B1(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B8EEu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B8EE(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B939u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B939(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B952u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B952(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B964u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B964(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B9A3u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B9A3(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
 			*p_direction = direction;
 			return;
 		case 0x05CE6Du:
@@ -44217,6 +45608,18 @@ void sub_3C6C8(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			*p_iy = iy_2;
 			*p_ds1 = ds1;
 			sub_0065A(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x00284Fu:
+			*p_aw = aw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_ds1 = ds1;
+			sub_0284F(direction, p_aw, p_bp, p_ix, p_ds1);
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_iy = iy;
 			*p_direction = direction;
 			return;
 		case 0x002953u:
@@ -70341,6 +71744,42 @@ void sub_3C6C8(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			*p_iy = iy_2;
 			*p_ds1 = ds1;
 			sub_39877(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x0398ECu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_398EC(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x039900u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_39900(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x03993Bu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_3993B(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
 			*p_direction = direction;
 			return;
 		case 0x03998Au:
@@ -79059,6 +80498,30 @@ void sub_3C6C8(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			sub_4FD19(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
 			*p_direction = direction;
 			return;
+		case 0x04FD82u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			sub_4FD82(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy);
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x04FDAEu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_4FDAE(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
 		case 0x050749u:
 			*p_aw = aw;
 			*p_cw = cw_2;
@@ -82551,6 +84014,306 @@ void sub_3C6C8(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			sub_59A8E(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
 			*p_direction = direction;
 			return;
+		case 0x059B4Cu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_ds1 = ds1;
+			sub_59B4C(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x059B5Bu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_ds1 = ds1;
+			sub_59B5B(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x059B98u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_ds1 = ds1;
+			sub_59B98(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x059BDDu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_ds1 = ds1;
+			sub_59BDD(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x059BEDu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_ds1 = ds1;
+			sub_59BED(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x059C19u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			*p_ds1 = ds1;
+			sub_59C19(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x059C95u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_59C95(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x059CF2u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_59CF2(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x059D03u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			sub_59D03(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix);
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x059D37u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			sub_59D37(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix);
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x059D4Bu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			sub_59D4B(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix);
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x059DA2u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_ds1 = ds1;
+			sub_59DA2(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x059E84u:
+			sub_59E84();
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x059E97u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_59E97(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x059F04u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_59F04(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x059F18u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_59F18(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x059F73u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_59F73(p_aw, p_cw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_dw = dw;
+			*p_direction = direction;
+			return;
+		case 0x059F87u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_59F87(p_aw, p_cw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_dw = dw;
+			*p_direction = direction;
+			return;
+		case 0x059FC6u:
+			sub_59FC6();
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x059FD9u:
+			aw = sub_59FD9(ds1);
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x059FE0u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_ds1 = ds1;
+			sub_59FE0(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x05A04Bu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_ds1 = ds1;
+			sub_5A04B(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x05A08Du:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_ds1 = ds1;
+			sub_5A08D(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x05A09Au:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_ds1 = ds1;
+			sub_5A09A(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x05A0BCu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_ds1 = ds1;
+			sub_5A0BC(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
 		case 0x05A15Fu:
 			*p_aw = aw;
 			*p_cw = cw_2;
@@ -82621,6 +84384,774 @@ void sub_3C6C8(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			*p_dw = dw;
 			*p_bw = bw;
 			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x05A715u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5A715(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05A7BCu:
+			*p_aw = aw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			sub_5A7BC(p_aw, p_dw, p_bw, p_bp, p_ix, p_iy);
+			*p_cw = cw;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05A81Eu:
+			sub_5A81E();
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05A837u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5A837(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05A83Du:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			sub_5A83D(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix);
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05A879u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			sub_5A879(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix);
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05A896u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			sub_5A896(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix);
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05A8CFu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5A8CF(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05A930u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_5A930(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05A9BAu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_5A9BA(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05A9F7u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5A9F7(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05AA4Du:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_5AA4D(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05AA85u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_ds1 = ds1;
+			sub_5AA85(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x05AA99u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5AA99(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05AAE0u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5AAE0(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05AAF9u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5AAF9(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05AB7Cu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5AB7C(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05ABD2u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5ABD2(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05AC33u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5AC33(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05AC96u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5AC96(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B0F5u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B0F5(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05B189u:
+			*p_aw = aw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			sub_5B189(p_aw, p_dw, p_bw, p_bp);
+			*p_cw = cw;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05B1E3u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_5B1E3(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B1F9u:
+			sub_5B1F9();
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05B22Au:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_5B22A(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B237u:
+			sub_5B237();
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05B238u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			sub_5B238(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix);
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05B26Eu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			sub_5B26E(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix);
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05B28Bu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			sub_5B28B(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix);
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05B2C4u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B2C4(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05B325u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_5B325(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05B3ADu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_5B3AD(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05B3E7u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B3E7(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05B43Du:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_5B43D(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05B459u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_5B459(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05B49Cu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_ds1 = ds1;
+			sub_5B49C(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x05B4B3u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B4B3(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B555u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B555(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B59Cu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B59C(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B5BEu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B5BE(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B627u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B627(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B63Eu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B63E(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B673u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B673(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B6A1u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B6A1(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B6DAu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B6DA(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B6F1u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B6F1(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B70Au:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B70A(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B759u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B759(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B765u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B765(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B798u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B798(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B7ABu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B7AB(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B7CEu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B7CE(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B800u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B800(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B817u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B817(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B837u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B837(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B85Fu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B85F(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B871u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B871(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B89Eu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B89E(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B8B1u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B8B1(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B8EEu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B8EE(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B939u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B939(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B952u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B952(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B964u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B964(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B9A3u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B9A3(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
 			*p_direction = direction;
 			return;
 		case 0x05CE6Du:
@@ -85710,6 +88241,18 @@ void sub_3C717(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			*p_iy = iy_2;
 			*p_ds1 = ds1;
 			sub_0065A(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x00284Fu:
+			*p_aw = aw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_ds1 = ds1;
+			sub_0284F(direction, p_aw, p_bp, p_ix, p_ds1);
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_iy = iy;
 			*p_direction = direction;
 			return;
 		case 0x002953u:
@@ -111836,6 +114379,42 @@ void sub_3C717(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			sub_39877(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
 			*p_direction = direction;
 			return;
+		case 0x0398ECu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_398EC(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x039900u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_39900(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x03993Bu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_3993B(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
 		case 0x03998Au:
 			*p_aw = aw;
 			*p_cw = cw_2;
@@ -120550,6 +123129,30 @@ void sub_3C717(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			sub_4FD19(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
 			*p_direction = direction;
 			return;
+		case 0x04FD82u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			sub_4FD82(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy);
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x04FDAEu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_4FDAE(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
 		case 0x050749u:
 			*p_aw = aw;
 			*p_cw = cw_2;
@@ -124042,6 +126645,306 @@ void sub_3C717(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			sub_59A8E(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
 			*p_direction = direction;
 			return;
+		case 0x059B4Cu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_ds1 = ds1;
+			sub_59B4C(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x059B5Bu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_ds1 = ds1;
+			sub_59B5B(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x059B98u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_ds1 = ds1;
+			sub_59B98(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x059BDDu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_ds1 = ds1;
+			sub_59BDD(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x059BEDu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_ds1 = ds1;
+			sub_59BED(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x059C19u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			*p_ds1 = ds1;
+			sub_59C19(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x059C95u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_59C95(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x059CF2u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_59CF2(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x059D03u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			sub_59D03(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix);
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x059D37u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			sub_59D37(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix);
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x059D4Bu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			sub_59D4B(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix);
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x059DA2u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_ds1 = ds1;
+			sub_59DA2(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x059E84u:
+			sub_59E84();
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x059E97u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_59E97(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x059F04u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_59F04(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x059F18u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_59F18(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x059F73u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_59F73(p_aw, p_cw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_dw = dw;
+			*p_direction = direction;
+			return;
+		case 0x059F87u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_59F87(p_aw, p_cw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_dw = dw;
+			*p_direction = direction;
+			return;
+		case 0x059FC6u:
+			sub_59FC6();
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x059FD9u:
+			aw = sub_59FD9(ds1);
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x059FE0u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_ds1 = ds1;
+			sub_59FE0(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x05A04Bu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_ds1 = ds1;
+			sub_5A04B(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x05A08Du:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_ds1 = ds1;
+			sub_5A08D(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x05A09Au:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_ds1 = ds1;
+			sub_5A09A(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x05A0BCu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_ds1 = ds1;
+			sub_5A0BC(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
 		case 0x05A15Fu:
 			*p_aw = aw;
 			*p_cw = cw_2;
@@ -124112,6 +127015,774 @@ void sub_3C717(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			*p_dw = dw;
 			*p_bw = bw;
 			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x05A715u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5A715(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05A7BCu:
+			*p_aw = aw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			sub_5A7BC(p_aw, p_dw, p_bw, p_bp, p_ix, p_iy);
+			*p_cw = cw;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05A81Eu:
+			sub_5A81E();
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05A837u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5A837(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05A83Du:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			sub_5A83D(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix);
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05A879u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			sub_5A879(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix);
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05A896u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			sub_5A896(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix);
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05A8CFu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5A8CF(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05A930u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_5A930(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05A9BAu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_5A9BA(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05A9F7u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5A9F7(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05AA4Du:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_5AA4D(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05AA85u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_ds1 = ds1;
+			sub_5AA85(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x05AA99u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5AA99(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05AAE0u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5AAE0(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05AAF9u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5AAF9(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05AB7Cu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5AB7C(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05ABD2u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5ABD2(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05AC33u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5AC33(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05AC96u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5AC96(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B0F5u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B0F5(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05B189u:
+			*p_aw = aw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			sub_5B189(p_aw, p_dw, p_bw, p_bp);
+			*p_cw = cw;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05B1E3u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_5B1E3(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B1F9u:
+			sub_5B1F9();
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05B22Au:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_5B22A(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B237u:
+			sub_5B237();
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05B238u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			sub_5B238(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix);
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05B26Eu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			sub_5B26E(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix);
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05B28Bu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			sub_5B28B(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix);
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05B2C4u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B2C4(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05B325u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_5B325(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05B3ADu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_5B3AD(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05B3E7u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B3E7(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05B43Du:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_5B43D(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05B459u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			sub_5B459(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x05B49Cu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_ds1 = ds1;
+			sub_5B49C(direction, p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_ds1);
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
+		case 0x05B4B3u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B4B3(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B555u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B555(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B59Cu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B59C(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B5BEu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B5BE(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B627u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B627(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B63Eu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B63E(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B673u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B673(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B6A1u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B6A1(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B6DAu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B6DA(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B6F1u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B6F1(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B70Au:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B70A(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B759u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B759(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B765u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B765(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B798u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B798(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B7ABu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B7AB(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B7CEu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B7CE(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B800u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B800(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B817u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B817(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B837u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B837(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B85Fu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B85F(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B871u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B871(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B89Eu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B89E(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B8B1u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B8B1(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B8EEu:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B8EE(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B939u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B939(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B952u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B952(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B964u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix_2;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B964(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05B9A3u:
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1;
+			sub_5B9A3(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
 			*p_direction = direction;
 			return;
 		case 0x05CE6Du:
@@ -128786,224 +132457,6 @@ void sub_3D0AA(uint16_t ix, uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_bp, uint
 	v33_write16((((uint32_t)ds1 << 4) + 2u) & 0xFFFFFu, 0x3000u);
 	ix_2 = saved_ix;
 	aw = sub_3D0C2(bp, ix_2);
-	*p_aw = aw;
-	*p_cw = cw;
-	*p_bp = bp;
-	*p_iy = iy;
-	*p_ds1 = ds1;
-	*p_carry = carry;
-	*p_parity = parity;
-	*p_aux_carry = aux_carry;
-	*p_zero = zero;
-	*p_negative = negative;
-	*p_overflow = overflow;
-}
-
-uint16_t sub_3D0C2(uint16_t bp, uint16_t ix)
-{
-	uint16_t aw = 0;
-
-	v33_block(0x3D0C2);
-	v33_write16((0xE0000u + (uint16_t)(bp + 0x90u)) & 0xFFFFFu, ix);
-	v33_cycles((bp + 0x90u) & 1u ? 5u : 3u);
-	aw = v33_read16(((ds0 << 4) + 2u) & 0xFFFFFu);
-	v33_write16((0xE0000u + (uint16_t)(bp + 0x92u)) & 0xFFFFFu, aw);
-	v33_cycles((bp + 0x92u) & 1u ? 5u : 3u);
-	return aw;
-}
-
-void sub_3D10A(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, uint16_t *p_bp, uint16_t *p_ix, uint16_t *p_iy)
-{
-	uint32_t carry = 0, parity = 0, aux_carry = 0, zero = 0, negative = 0, overflow = 0;
-	uint16_t aw = 0, bp = 0, bw = 0, cw = 0, dw = 0, ignored16 = 0, ix = 0, iy = 0;
-
-	v33_block(0x3D10A);
-	ix = 0xD0CEu;
-	iy = 0x3000u;
-	sub_0399F(ix, iy, &ignored16, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
-	v33_block(0x3D115);
-	*p_aw = aw;
-	*p_cw = cw;
-	*p_dw = dw;
-	*p_bw = bw;
-	*p_bp = bp;
-	*p_ix = ix;
-	sub_3D123(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix);
-	*p_iy = iy;
-}
-
-void sub_3D118(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, uint16_t *p_bp, uint16_t *p_ix, uint16_t *p_iy)
-{
-	uint32_t carry = 0, parity = 0, aux_carry = 0, zero = 0, negative = 0, overflow = 0;
-	uint16_t aw = 0, bp = 0, bw = 0, cw = 0, dw = 0, ignored16 = 0, ix = 0, iy = 0;
-
-	v33_block(0x3D118);
-	ix = 0xD0F5u;
-	iy = 0x3000u;
-	sub_0399F(ix, iy, &ignored16, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
-	*p_aw = aw;
-	*p_cw = cw;
-	*p_dw = dw;
-	*p_bw = bw;
-	*p_bp = bp;
-	*p_ix = ix;
-	sub_3D123(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix);
-	*p_iy = iy;
-}
-
-void sub_3D123(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, uint16_t *p_bp, uint16_t *p_ix)
-{
-	uint32_t carry = 0, parity = 0, aux_carry = 0, zero = 0, negative = 0, overflow = 0;
-	uint16_t aw = 0, bp = 0, bw = 0, cw = 0, dw = 0, ix = 0;
-
-	v33_block(0x3D123);
-	aw = 0x14u;
-	dw = 0x9C1Cu;
-	ix = 0u;
-	sub_022EA(dw, &aw, &cw, &bw, &bp, &ix, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
-	v33_block(0x3D131);
-	v33_write16(((ds0 << 4) + 0xCu) & 0xFFFFFu, v33_read16(((ds0 << 4) + 0xCu) & 0xFFFFFu) | 4u);
-	v33_write16(ds0 << 4, 0xD144u);
-	v33_write16(((ds0 << 4) + 2u) & 0xFFFFFu, 0x3000u);
-	*p_aw = aw;
-	*p_cw = cw;
-	*p_dw = dw;
-	*p_bw = bw;
-	*p_bp = bp;
-	*p_ix = ix;
-}
-
-void sub_3D144(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, uint16_t *p_bp, uint16_t *p_ix, uint16_t *p_iy, uint16_t *p_ds1, uint32_t *p_direction)
-{
-	uint16_t cw = (uint16_t)*p_cw;
-	uint16_t dw = (uint16_t)*p_dw;
-	uint16_t ix = (uint16_t)*p_ix;
-	uint32_t direction = *p_direction;
-	uint32_t carry = 0, parity = 0, aux_carry = 0, zero = 0, negative = 0, overflow = 0;
-	uint16_t aw = 0, bp = 0, bw = 0, ds1 = 0, ix_2 = 0, iy = 0;
-
-	v33_block(0x3D144);
-	bp = (uint32_t)v33_read16(((ds0 << 4) + 8u) & 0xFFFFFu) << 4;
-	if ((v33_read16((0xE0000u + (uint16_t)(bp + 0x4Cu)) & 0xFFFFFu) & 0x100u) != 0u)
-	{
-		v33_block(0x3D152);
-		*p_aw = aw;
-		*p_bp = bp;
-		*p_ix = ix;
-		*p_ds1 = ds1;
-		sub_027CE(direction, p_aw, p_bp, p_ix, p_ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
-		*p_cw = cw;
-		*p_dw = dw;
-		*p_direction = direction;
-		return;
-	}
-	v33_block(0x3D157);
-	ix_2 = v33_read16(((ds0 << 4) + 0x90u) & 0xFFFFFu);
-	ds1 = v33_read16(((ds0 << 4) + 0x92u) & 0xFFFFFu);
-	sub_20AB7(bp, ix_2, ds1, &aw, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
-	v33_block(0x3D160);
-	sub_039C3(&aw, &cw, &dw, &bw, &bp, &ix_2, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow, &direction);
-	v33_block(0x3D165);
-	*p_aw = aw;
-	*p_cw = cw;
-	*p_dw = dw;
-	*p_bw = bw;
-	*p_bp = bp;
-	*p_ix = ix_2;
-	*p_iy = iy;
-	*p_ds1 = ds1;
-	*p_direction = direction;
-}
-
-void sub_3D166(uint16_t ix, uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_bp, uint16_t *p_iy, uint16_t *p_ds1, uint32_t *p_carry, uint32_t *p_parity, uint32_t *p_aux_carry, uint32_t *p_zero, uint32_t *p_negative, uint32_t *p_overflow)
-{
-	uint16_t iy = (uint16_t)*p_iy;
-	uint32_t carry = *p_carry;
-	uint32_t parity = *p_parity;
-	uint32_t aux_carry = *p_aux_carry;
-	uint32_t zero = *p_zero;
-	uint32_t negative = *p_negative;
-	uint32_t overflow = *p_overflow;
-	uint16_t aw = 0, bp = 0, cw = 0, ds1 = 0, ignored16 = 0, ignored16_2 = 0, ix_2 = 0;
-	uint16_t saved_ix = 0;
-
-	v33_block(0x3D166);
-	saved_ix = ix;
-	cw = 0x60u;
-	sub_02774(cw, &ignored16, &bp, &ignored16_2, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
-	v33_block(0x3D16F);
-	v33_write16((uint32_t)ds1 << 4, 0xD21Du);
-	v33_write16((((uint32_t)ds1 << 4) + 2u) & 0xFFFFFu, 0x3000u);
-	ix_2 = saved_ix;
-	aw = sub_3D1B4(bp, ix_2);
-	*p_aw = aw;
-	*p_cw = cw;
-	*p_bp = bp;
-	*p_iy = iy;
-	*p_ds1 = ds1;
-	*p_carry = carry;
-	*p_parity = parity;
-	*p_aux_carry = aux_carry;
-	*p_zero = zero;
-	*p_negative = negative;
-	*p_overflow = overflow;
-}
-
-void sub_3D181(uint16_t ix, uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_bp, uint16_t *p_iy, uint16_t *p_ds1, uint32_t *p_carry, uint32_t *p_parity, uint32_t *p_aux_carry, uint32_t *p_zero, uint32_t *p_negative, uint32_t *p_overflow)
-{
-	uint16_t iy = (uint16_t)*p_iy;
-	uint32_t carry = *p_carry;
-	uint32_t parity = *p_parity;
-	uint32_t aux_carry = *p_aux_carry;
-	uint32_t zero = *p_zero;
-	uint32_t negative = *p_negative;
-	uint32_t overflow = *p_overflow;
-	uint16_t aw = 0, bp = 0, cw = 0, ds1 = 0, ignored16 = 0, ignored16_2 = 0, ix_2 = 0;
-	uint16_t saved_ix = 0;
-
-	v33_block(0x3D181);
-	saved_ix = ix;
-	cw = 0x60u;
-	sub_02774(cw, &ignored16, &bp, &ignored16_2, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
-	v33_block(0x3D18A);
-	v33_write16((uint32_t)ds1 << 4, 0xD22Bu);
-	v33_write16((((uint32_t)ds1 << 4) + 2u) & 0xFFFFFu, 0x3000u);
-	ix_2 = saved_ix;
-	aw = sub_3D1B4(bp, ix_2);
-	*p_aw = aw;
-	*p_cw = cw;
-	*p_bp = bp;
-	*p_iy = iy;
-	*p_ds1 = ds1;
-	*p_carry = carry;
-	*p_parity = parity;
-	*p_aux_carry = aux_carry;
-	*p_zero = zero;
-	*p_negative = negative;
-	*p_overflow = overflow;
-}
-
-void sub_3D19C(uint16_t ix, uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_bp, uint16_t *p_iy, uint16_t *p_ds1, uint32_t *p_carry, uint32_t *p_parity, uint32_t *p_aux_carry, uint32_t *p_zero, uint32_t *p_negative, uint32_t *p_overflow)
-{
-	uint16_t iy = (uint16_t)*p_iy;
-	uint32_t carry = *p_carry;
-	uint32_t parity = *p_parity;
-	uint32_t aux_carry = *p_aux_carry;
-	uint32_t zero = *p_zero;
-	uint32_t negative = *p_negative;
-	uint32_t overflow = *p_overflow;
-	uint16_t aw = 0, bp = 0, cw = 0, ds1 = 0, ignored16 = 0, ignored16_2 = 0, ix_2 = 0;
-	uint16_t saved_ix = 0;
-
-	v33_block(0x3D19C);
-	saved_ix = ix;
-	cw = 0x60u;
-	sub_02774(cw, &ignored16, &bp, &ignored16_2, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
-	v33_block(0x3D1A5);
-	v33_write16((uint32_t)ds1 << 4, 0xD236u);
-	v33_write16((((uint32_t)ds1 << 4) + 2u) & 0xFFFFFu, 0x3000u);
-	ix_2 = saved_ix;
-	aw = sub_3D1B4(bp, ix_2);
 	*p_aw = aw;
 	*p_cw = cw;
 	*p_bp = bp;

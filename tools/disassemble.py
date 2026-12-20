@@ -296,11 +296,11 @@ def far_tables(analysis, window=0x20, limit=16):
 
 def task_tables(analysis, limit=16):
     """The tasks' resume points in tables in their code's segment: MOV AW, PS:[IX] after LDEA IX, [IX+TABLE]
-    (8D B4 table, 2E 8B 04) or MOV AW, PS:[BW+TABLE] (2E 8B 87 table), then CMP AW, -1; BE; MOV [0], AW (A3 00
-    00): an entry of -1 leaves the resume point as it is. The tables' lengths are not in the code: a table runs
+    (8D B4 table, 2E 8B 04), MOV AW, PS:[BW+TABLE] (2E 8B 87 table) or MOV AW, PS:[BW] after ADD BW, TABLE (81
+    C3 table, 2E 8B 07), then CMP AW, -1; BE; MOV [0], AW (A3 00 00, or 26 A3 00 00 for another task's): an entry of -1 leaves the resume point as it is. The tables' lengths are not in the code: a table runs
     to the next table of its segment (they lie side by side), at most 'limit' words, and stops before its first
-    word that is neither -1 nor a resume point that reads as code (plausible). Where MOV AW, PS:[IX+2]; MOV [2],
-    AW follow, the entries are far pointers, 4 bytes each."""
+    word that is neither -1 nor a resume point that reads as code (plausible). Where MOV AW, PS:[IX+2] (or
+    PS:[BW+2]); MOV [2], AW follow, the entries are far pointers, 4 bytes each."""
     tables = set()
     for address in sorted(analysis.instructions):
         instruction = analysis.instructions[address]
@@ -312,6 +312,11 @@ def task_tables(analysis, limit=16):
             table = before.bytes[2] | before.bytes[3] << 8
         elif raw[:3] == b"\x2E\x8B\x87" and len(raw) == 5:
             table = raw[3] | raw[4] << 8
+        elif raw == b"\x2E\x8B\x07":
+            before = analysis.instructions.get(address - 4)
+            if before is None or before.bytes[:2] != b"\x81\xC3" or len(before.bytes) != 4:
+                continue
+            table = before.bytes[2] | before.bytes[3] << 8
         else:
             continue
         # CMP AW, -1 (3D FF FF or 83 F8 FF); BE; MOV [0], AW
@@ -320,11 +325,11 @@ def task_tables(analysis, limit=16):
             continue
         skip = analysis.instructions.get(address + len(raw) + len(compare.bytes))
         store = analysis.instructions.get(address + len(raw) + len(compare.bytes) + 2)
-        if skip is None or skip.bytes[0] != 0x74 or store is None or store.bytes != b"\xA3\x00\x00":
+        if skip is None or skip.bytes[0] != 0x74 or store is None or store.bytes not in (b"\xA3\x00\x00", b"\x26\xA3\x00\x00"):
             continue
         # a far table: MOV AW, PS:[IX+2]; MOV [2], AW after it (2E 8B 44 02, A3 02 00), 4-byte entries
         segment = analysis.instructions.get(address + len(raw) + len(compare.bytes) + 2 + len(store.bytes))
-        far = segment is not None and segment.bytes in (b"\x2E\x8B\x44\x02", b"\x2E\x8B\x87" + bytes(
+        far = segment is not None and segment.bytes in (b"\x2E\x8B\x44\x02", b"\x2E\x8B\x47\x02", b"\x2E\x8B\x87" + bytes(
             [(table + 2) & 0xFF, (table + 2) >> 8]))
         tables.add((instruction.cs, table, far))
     found = set()
@@ -456,6 +461,25 @@ def script_targets(analysis, limit=32, window=0x200):
                             if not script_records(analysis, cs, offset)[2]:
                                 break
                             starts.add((cs, offset))
+                    # a table a variable holds: MOV BW, [D]; SHL IX, 1; MOV IX, PS:[BW+IX] (8B 1E D, D1 E6,
+                    # 2E 8B 30), the tables every MOV WORD [D], IMM in the segment writes (C7 06 D imm)
+                    variable = get(address - 4 - size - 3 - 2 - 4)
+                    if load is not None and load.bytes == b"\x2E\x8B\x30" and \
+                            get(address - 4 - size - 3 - 2) is not None and \
+                            get(address - 4 - size - 3 - 2).bytes == b"\xD1\xE6" and variable is not None and \
+                            variable.bytes[:2] == b"\x8B\x1E" and len(variable.bytes) == 4:
+                        store = b"\xC7\x06" + variable.bytes[2:4]
+                        for other in analysis.instructions.values():
+                            if other.cs != cs or other.bytes[:4] != store or len(other.bytes) != 6:
+                                continue
+                            table = other.bytes[4] | other.bytes[5] << 8
+                            for index in range(limit):
+                                offset = word_at(analysis, cs, table + 2 * index)
+                                if offset == 0xFFFF:
+                                    continue
+                                if not script_records(analysis, cs, offset)[2]:
+                                    break
+                                starts.add((cs, offset))
             continue
         # far pointers: 8D B4 table; 2E 8B 3C; (83 FF FF | 81 FF FF FF); 74 xx; 2E 8B 74 02; 87 F7 (or 87 FE)
         swap = get(address - 2)
@@ -1019,7 +1043,8 @@ IMPLAUSIBLE = {0x27, 0x2F, 0x37, 0x3F, 0x6C, 0x6D, 0x6E, 0x6F, 0xCE, 0xD6, 0xD7,
 
 def plausible(analysis, cs, ip, limit=64):
     """whether code at CS:IP reads as code: up to its first return or indirect jump (a direct jump followed to
-    its target), no invalid opcode, none the game never runs (IMPLAUSIBLE, a LOCK prefix), and no instruction
+    its target), no invalid opcode, none the game never runs (IMPLAUSIBLE, a LOCK prefix, a far call or jump
+    through a register, FF /3 or /5 with mod 3, which has no far pointer to take), and no instruction
     that starts inside one already found (the boot program writes [0] for other things than tasks); never in
     the interrupt vectors (below 0x400)"""
     starts = analysis.instructions
@@ -1035,6 +1060,9 @@ def plausible(analysis, cs, ip, limit=64):
         first = instruction.bytes[len(instruction.prefixes)] if len(instruction.bytes) > len(instruction.prefixes) \
             else instruction.bytes[0]
         if first in IMPLAUSIBLE or instruction.bytes[:2] == b"\0\0" or instruction.bytes[0] == 0xF0:
+            return False
+        body = instruction.bytes[len(instruction.prefixes):]
+        if body[:1] == b"\xFF" and len(body) > 1 and body[1] >> 6 == 3 and (body[1] >> 3) & 7 in (3, 5):
             return False
         for byte in range(address, address + instruction.length):
             for back in range(1, 8):
