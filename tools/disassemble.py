@@ -1006,7 +1006,7 @@ def table_variables(analysis, back=10):
     masked a few instructions before it (AND AW, N: 25 n 00, 83 E0 n; AND BW or IX, N: 81 E3/E6 n 00, 83 E3/E6
     n; n + 1 a power of two), which gives the table's length. Its entries go to TASK_VARIABLES, in the code's
     segment, for the calls through the variable (2000:CC54's into its own [94h]; 4000:8577's into a new task's
-    [92h], the stage 3 boss's)."""
+    [92h], the stage 3 boss's), and a variable that indexes its own tables (below)."""
     for address, instruction in analysis.instructions.items():
         raw = instruction.bytes
         if len(raw) != 5 or raw[:3] not in (b"\x2E\x8B\x87", b"\x2E\x8B\x84"):
@@ -1039,6 +1039,38 @@ def table_variables(analysis, back=10):
         table, cs = raw[3] | raw[4] << 8, instruction.cs
         TASK_VARIABLES.setdefault((cs, code[1]), set()).update(
             word_at(analysis, cs, table + 2 * index) for index in range(mask + 1))
+    # the variable as its own table's index: MOV IX, TABLE (BE t, one or more, a few instructions before), ADD IX,
+    # [D]; MOV AW, PS:[IX] (within three instructions); MOV [D], AW (03 36 d 00, 2E 8B 04, A3 d 00): the words from the first table to the
+    # last's second (4000:C5B9's [92h], which 4000:A2B6 calls through in stage 4)
+    for address, instruction in analysis.instructions.items():
+        raw = instruction.bytes
+        if len(raw) != 4 or raw[:2] != b"\x03\x36" or raw[3] != 0:
+            continue
+        load = analysis.instructions.get(address + 4)
+        for _ in range(3):
+            if load is None or load.bytes == b"\x2E\x8B\x04" or load.bytes[:1] in (b"\xE8", b"\xE9", b"\xEB", b"\xC3"):
+                break
+            load = analysis.instructions.get(load.address + load.length)
+        if load is None or load.bytes != b"\x2E\x8B\x04":
+            continue
+        store = analysis.instructions.get(load.address + 3)
+        if store is None or store.bytes != bytes((0xA3, raw[2], 0)):
+            continue
+        tables, at = [], address
+        for _ in range(back + 6):
+            previous = next((analysis.instructions[at - size] for size in range(1, 7)
+                             if at - size in analysis.instructions and
+                             analysis.instructions[at - size].length == size), None)
+            if previous is None:
+                break
+            at -= previous.length
+            if len(previous.bytes) == 3 and previous.bytes[0] == 0xBE:
+                tables.append(previous.bytes[1] | previous.bytes[2] << 8)
+        if not tables or max(tables) - min(tables) > 0x40:
+            continue
+        cs = instruction.cs
+        TASK_VARIABLES.setdefault((cs, raw[2]), set()).update(
+            word_at(analysis, cs, table) for table in range(min(tables), max(tables) + 4, 2))
 
 
 def variable_calls(analysis, near=0x100):
@@ -1254,6 +1286,11 @@ def analyze_once(source, rejected):
             if instruction.bytes == b"\xFF\x2E\x00\x00":
                 site = (instruction.cs, instruction.ip)
                 sites.setdefault(site, set()).update(sites[SCHEDULER])
+            elif instruction.bytes == b"\xFF\x26\x00\x00":
+                # BR WORD [0]: the task goes on at its resume point now, in its own segment (4000:A252)
+                site = (instruction.cs, instruction.ip)
+                sites.setdefault(site, set()).update(target for target in sites[SCHEDULER]
+                                                     if target[0] == instruction.cs)
         if not new:
             break
         analysis.run(sorted(new))

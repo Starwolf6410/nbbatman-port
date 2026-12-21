@@ -855,6 +855,12 @@ void sub_239AF(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 	case 0x3A1Bu:
 		sub_23A1B();
 		break;
+	case 0x3A1Cu:
+		sub_23A1C(&aw, &cw, &dw, &ix);
+		break;
+	case 0x3A50u:
+		aw = sub_23A50();
+		break;
 	case 0x9F28u:
 		sub_29F28(&aw, &cw, &dw, &bw, &bp, &ix, &iy, &ignored16_7, &direction);
 		break;
@@ -1019,6 +1025,58 @@ void sub_239EF(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 void sub_23A1B(void)
 {
 	v33_block(0x23A1B);
+}
+
+void sub_23A1C(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_ix)
+{
+	uint32_t carry = 0, parity = 0, aux_carry = 0, zero = 0, negative = 0, overflow = 0;
+	uint16_t aw = 0, cw = 0, ds1 = 0, dw = 0, ignored16 = 0, ignored16_2 = 0, ignored16_3 = 0, ignored16_4 = 0, ix = 0, iy = 0;
+
+	v33_block(0x23A1C);
+	aw = v33_read16(((ds0 << 4) + 0x3Cu) & 0xFFFFFu) + 1u;
+	carry = aw < 0x600u;
+	if (carry == 0u)
+	{
+		v33_block(0x23A27);
+		aw = 0x600u;
+	}
+	v33_block(0x23A2A);
+	v33_write16(((ds0 << 4) + 0x3Cu) & 0xFFFFFu, aw);
+	sub_04292(&aw, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
+	v33_block(0x23A32);
+	v33_write16(((ds0 << 4) + 0x3Au) & 0xFFFFFu, v33_read16(((ds0 << 4) + 0x3Au) & 0xFFFFFu) + ((int16_t)aw >> 4));
+	sub_3DCCE(&ignored16, &ignored16_2, &ignored16_3, &ignored16_4, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
+	v33_block(0x23A3E);
+	ds1 = v33_read16(((ds0 << 4) + 2u) & 0xFFFFFu);
+	iy = 0x390Au;
+	sub_3DD76(iy, ds1, &aw, &cw, &dw, &ignored16_4, &ix, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
+	v33_block(0x23A4A);
+	sub_3DD4C(&aw, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
+	v33_block(0x23A4F);
+	*p_aw = aw;
+	*p_cw = cw;
+	*p_dw = dw;
+	*p_ix = ix;
+}
+
+uint16_t sub_23A50(void)
+{
+	uint32_t zero = 0;
+	uint16_t aw = 0;
+	uint16_t t1 = 0;
+
+	v33_block(0x23A50);
+	t1 = v33_read16(((ds0 << 4) + 0x30u) & 0xFFFFFu) - v33_read16(((ds0 << 4) + 0x4Eu) & 0xFFFFFu);
+	zero = t1 == 0u;
+	aw = t1;
+	if ((zero ^ 1u) == 0u)
+	{
+		v33_block(0x23A59);
+		v33_write16(((ds0 << 4) + 0x2Cu) & 0xFFFFFu, 0u);
+		v33_write16(((ds0 << 4) + 0x2Eu) & 0xFFFFFu, 0u);
+	}
+	v33_block(0x23A65);
+	return aw;
 }
 
 void sub_23A7A(uint16_t aw, uint16_t cw, uint16_t *p_bw, uint16_t *p_bp, uint16_t *p_ix, uint16_t *p_iy, uint16_t *p_ds1, uint32_t *p_carry, uint32_t *p_parity, uint32_t *p_aux_carry, uint32_t *p_zero, uint32_t *p_negative, uint32_t *p_overflow)
@@ -30296,18 +30354,6 @@ void sub_24F26(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			sub_3BFAE(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
 			*p_direction = direction;
 			return;
-		case 0x03C0E8u:
-			*p_aw = aw;
-			*p_iy = iy_2;
-			sub_3C0E8(ix, p_aw, p_iy);
-			*p_cw = cw;
-			*p_dw = dw;
-			*p_bw = bw;
-			*p_bp = bp;
-			*p_ix = ix;
-			*p_ds1 = ds1;
-			*p_direction = direction;
-			return;
 		case 0x03C352u:
 			*p_aw = aw;
 			*p_cw = cw_2;
@@ -35132,6 +35178,18 @@ void sub_24F26(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			sub_488F6(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
 			*p_direction = direction;
 			return;
+		case 0x048933u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw_2;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1_2;
+			sub_48933(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
 		case 0x048995u:
 			*p_aw = aw;
 			*p_cw = cw_2;
@@ -35180,6 +35238,18 @@ void sub_24F26(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			sub_48A56(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
 			*p_direction = direction;
 			return;
+		case 0x048A8Bu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw_2;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1_2;
+			sub_48A8B(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
 		case 0x048AE7u:
 			*p_aw = aw;
 			*p_cw = cw_2;
@@ -35214,6 +35284,18 @@ void sub_24F26(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			*p_iy = iy_2;
 			*p_ds1 = ds1_2;
 			sub_48B87(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x048B9Au:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw_2;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1_2;
+			sub_48B9A(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
 			*p_direction = direction;
 			return;
 		case 0x048BCDu:
@@ -37052,6 +37134,18 @@ void sub_24F26(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			sub_4BE90(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
 			*p_direction = direction;
 			return;
+		case 0x04BF2Fu:
+			*p_aw = aw;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_ds1 = ds1_2;
+			sub_4BF2F(direction, p_aw, p_bp, p_ix, p_ds1);
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_iy = iy;
+			*p_direction = direction;
+			return;
 		case 0x04BF35u:
 			*p_aw = aw;
 			*p_cw = cw;
@@ -37134,6 +37228,30 @@ void sub_24F26(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			*p_iy = iy_2;
 			*p_ds1 = ds1_2;
 			sub_4C031(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x04C092u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw_2;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1_2;
+			sub_4C092(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x04C0B7u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw_2;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1_2;
+			sub_4C0B7(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
 			*p_direction = direction;
 			return;
 		case 0x04C153u:
@@ -37230,6 +37348,30 @@ void sub_24F26(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			*p_iy = iy_2;
 			sub_4C2E3(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy);
 			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x04C313u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw_2;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1_2;
+			sub_4C313(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1);
+			*p_direction = direction;
+			return;
+		case 0x04C34Au:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw_2;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1_2;
+			sub_4C34A(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
 			*p_direction = direction;
 			return;
 		case 0x04DF10u:
@@ -39140,6 +39282,18 @@ void sub_24F26(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			sub_51752(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
 			*p_direction = direction;
 			return;
+		case 0x051776u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw;
+			*p_bw = bw_2;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1_2;
+			sub_51776(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
 		case 0x051797u:
 			*p_aw = aw;
 			*p_cw = cw_2;
@@ -39150,6 +39304,186 @@ void sub_24F26(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			*p_iy = iy_2;
 			*p_ds1 = ds1_2;
 			sub_51797(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x0517CFu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw;
+			*p_bw = bw_2;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1_2;
+			sub_517CF(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x0517F5u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw;
+			*p_bw = bw_2;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1_2;
+			sub_517F5(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05182Du:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw_2;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1_2;
+			sub_5182D(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x051878u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw_2;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1_2;
+			sub_51878(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x0518ABu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1_2;
+			sub_518AB(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x0518D3u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1_2;
+			sub_518D3(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x0518FEu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw_2;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1_2;
+			sub_518FE(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x051915u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw_2;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1_2;
+			sub_51915(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x051938u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw_2;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1_2;
+			sub_51938(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05194Au:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw_2;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1_2;
+			sub_5194A(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x0519ACu:
+			sub_519AC();
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x0519B9u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw_2;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1_2;
+			sub_519B9(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x0519DEu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw_2;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1_2;
+			sub_519DE(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x051A4Eu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw_2;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1_2;
+			sub_51A4E(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x051A73u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw_2;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1_2;
+			sub_51A73(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
 			*p_direction = direction;
 			return;
 		case 0x051B00u:
@@ -39186,6 +39520,54 @@ void sub_24F26(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			sub_51B5F(p_aw, p_cw, p_bp, p_ix, p_iy, p_ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
 			*p_dw = dw;
 			*p_bw = bw;
+			*p_direction = direction;
+			return;
+		case 0x051B7Du:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw_2;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1_2;
+			sub_51B7D(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x051BCFu:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw_2;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1_2;
+			sub_51BCF(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x051C00u:
+			*p_aw = aw;
+			*p_cw = cw_2;
+			*p_dw = dw_2;
+			*p_bw = bw_2;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_iy = iy_2;
+			*p_ds1 = ds1_2;
+			sub_51C00(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x051C75u:
+			*p_aw = aw;
+			*p_bp = bp_2;
+			*p_ix = ix;
+			*p_ds1 = ds1_2;
+			sub_51C75(direction, p_aw, p_bp, p_ix, p_ds1);
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_iy = iy;
 			*p_direction = direction;
 			return;
 		case 0x052292u:
@@ -39882,6 +40264,54 @@ void sub_24F26(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			*p_iy = iy_2;
 			*p_ds1 = ds1_2;
 			sub_535EF(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
+			*p_direction = direction;
+			return;
+		case 0x05360Eu:
+			sub_5360E();
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x053620u:
+			sub_53620();
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05362Eu:
+			aw = sub_5362E();
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
+			*p_direction = direction;
+			return;
+		case 0x05363Fu:
+			sub_5363F();
+			*p_aw = aw;
+			*p_cw = cw;
+			*p_dw = dw;
+			*p_bw = bw;
+			*p_bp = bp;
+			*p_ix = ix;
+			*p_iy = iy;
+			*p_ds1 = ds1;
 			*p_direction = direction;
 			return;
 		case 0x053668u:
@@ -49116,119 +49546,5 @@ void sub_25F24(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 	*p_iy = iy;
 	*p_ds1 = ds1;
 	sub_25F5D(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow, &direction);
-	*p_direction = direction;
-}
-
-void sub_25F5D(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, uint16_t *p_bp, uint16_t *p_ix, uint16_t *p_iy, uint16_t *p_ds1, uint32_t *p_carry, uint32_t *p_parity, uint32_t *p_aux_carry, uint32_t *p_zero, uint32_t *p_negative, uint32_t *p_overflow, uint32_t *p_direction)
-{
-	uint32_t carry = *p_carry;
-	uint32_t parity = *p_parity;
-	uint32_t aux_carry = *p_aux_carry;
-	uint32_t zero = *p_zero;
-	uint32_t negative = *p_negative;
-	uint32_t overflow = *p_overflow;
-	uint32_t direction = *p_direction;
-	uint16_t aw = 0, bp = 0, bw = 0, cw = 0, ds1 = 0, dw = 0, ignored16 = 0, ignored16_2 = 0, ignored16_3 = 0, ignored16_4 = 0, ignored16_5 = 0, ignored16_6 = 0, ignored16_7 = 0, ignored16_8 = 0, ix = 0, iy = 0;
-
-	v33_block(0x25F5D);
-	v33_write8(((ds0 << 4) + 0xB2u) & 0xFFFFFu, 0x3Fu);
-	v33_write16(((ds0 << 4) + 0xCu) & 0xFFFFFu, v33_read16(((ds0 << 4) + 0xCu) & 0xFFFFFu) & ~0x800u);
-	sub_20060(direction, &ignored16, &ignored16_2, &ignored16_3, &ignored16_4, &ignored16_5, &ignored16_6, &ignored16_7, &ignored16_8, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
-	v33_block(0x25F6D);
-	sub_3DBE6(&aw, &cw, &dw, &ignored16_4, &bp, &ix, &ignored16_7, &ignored16_8, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
-	v33_block(0x25F72);
-	sub_3DE08(&aw, &dw, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
-	v33_block(0x25F77);
-	if ((carry ^ 1u) == 0u)
-	{
-		v33_block(0x25F79);
-		v33_write16(ds0 << 4, 0x6007u);
-	}
-	v33_block(0x25F7F);
-	sub_03C9A(&aw, &cw, &dw, &bw, &bp, &ix, &iy, &ignored16_8, &carry, &parity, &aux_carry, &zero, &negative, &overflow, &direction);
-	v33_block(0x25F84);
-	sub_656F5(&aw, &cw, &dw, &bw, &bp, &ix, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
-	v33_block(0x25F89);
-	aw = (aw & ~0xFFu) | v33_read8(((ds0 << 4) + 0xB2u) & 0xFFFFFu);
-	sub_20331(&aw, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
-	v33_block(0x25F91);
-	v33_write8(((ds0 << 4) + 0xB2u) & 0xFFFFFu, (uint8_t)aw);
-	*p_aw = aw;
-	*p_cw = cw;
-	*p_dw = dw;
-	*p_bw = bw;
-	*p_bp = bp;
-	*p_ix = ix;
-	*p_iy = iy;
-	*p_ds1 = ds1;
-	*p_carry = carry;
-	*p_parity = parity;
-	*p_aux_carry = aux_carry;
-	*p_zero = zero;
-	*p_negative = negative;
-	*p_overflow = overflow;
-	*p_direction = direction;
-}
-
-void sub_25F95(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, uint16_t *p_bp, uint16_t *p_ix, uint16_t *p_iy, uint16_t *p_ds1, uint32_t *p_direction)
-{
-	uint32_t direction = *p_direction;
-	uint32_t carry = 0, parity = 0, aux_carry = 0, zero = 0, negative = 0, overflow = 0;
-	uint16_t aw = 0, bp = 0, bw = 0, cw = 0, ds1 = 0, dw = 0, ignored16 = 0, ix = 0, iy = 0;
-	uint16_t t1 = 0, t2 = 0;
-
-	v33_block(0x25F95);
-	aw = 0xFE0Fu;
-	if ((v33_read16(((ds0 << 4) + 0xCu) & 0xFFFFFu) & 0x100u) != 0u)
-	{
-		v33_block(0x25FA0);
-		aw = 0u - aw;
-	}
-	v33_block(0x25FA2);
-	v33_write16(((ds0 << 4) + 0x2Cu) & 0xFFFFFu, aw);
-	v33_write16(((ds0 << 4) + 0x32u) & 0xFFFFFu, 0x73Fu);
-	v33_write16(((ds0 << 4) + 0x68u) & 0xFFFFFu, 0xFFCBu);
-	ix = ((uint32_t)v33_read16(((ds0 << 4) + 0xB8u) & 0xFFFFFu) << 2) + 0x5FD2u;
-	iy = ROM16(rom_20000_ADDRESS + ix);
-	v33_cycles(ix & 1u ? 7u : 5u);
-	zero = (uint16_t)(iy + 1u) == 0u;
-	if (zero)
-	{
-		v33_block(0x25FDE);
-		v33_write16(ds0 << 4, 0x5FEAu);
-		v33_write16(((ds0 << 4) + 2u) & 0xFFFFFu, 0x2000u);
-		*p_aw = aw;
-		*p_cw = cw;
-		*p_dw = dw;
-		*p_bw = bw;
-		*p_bp = bp;
-		*p_ix = ix;
-		*p_iy = iy;
-		*p_ds1 = ds1;
-		sub_25FEA(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
-		*p_direction = direction;
-		return;
-	}
-	v33_block(0x25FC4);
-	t1 = ix + 2u;
-	ix = ROM16(rom_20000_ADDRESS + t1);
-	v33_cycles(t1 & 1u ? 7u : 5u);
-	t2 = ix;
-	ix = iy;
-	iy = t2;
-	sub_0399F(ix, iy, &ignored16, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
-	v33_block(0x25FCF);
-	v33_block(0x25FDE);
-	v33_write16(ds0 << 4, 0x5FEAu);
-	v33_write16(((ds0 << 4) + 2u) & 0xFFFFFu, 0x2000u);
-	*p_aw = aw;
-	*p_cw = cw;
-	*p_dw = dw;
-	*p_bw = bw;
-	*p_bp = bp;
-	*p_ix = ix;
-	*p_iy = iy;
-	*p_ds1 = ds1;
-	sub_25FEA(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
 	*p_direction = direction;
 }

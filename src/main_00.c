@@ -7096,9 +7096,6 @@ uint32_t sub_0041C(uint16_t bw, uint32_t direction)
 			case 0x03BFAEu:
 				sub_3BFAE(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
 				break;
-			case 0x03C0E8u:
-				sub_3C0E8(ix, &aw, &iy);
-				break;
 			case 0x03C352u:
 				sub_3C352(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
 				break;
@@ -8305,6 +8302,9 @@ uint32_t sub_0041C(uint16_t bw, uint32_t direction)
 			case 0x0488F6u:
 				sub_488F6(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
 				break;
+			case 0x048933u:
+				sub_48933(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
 			case 0x048995u:
 				sub_48995(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
 				break;
@@ -8317,6 +8317,9 @@ uint32_t sub_0041C(uint16_t bw, uint32_t direction)
 			case 0x048A56u:
 				sub_48A56(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
 				break;
+			case 0x048A8Bu:
+				sub_48A8B(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
 			case 0x048AE7u:
 				sub_48AE7(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
 				break;
@@ -8325,6 +8328,9 @@ uint32_t sub_0041C(uint16_t bw, uint32_t direction)
 				break;
 			case 0x048B87u:
 				sub_48B87(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x048B9Au:
+				sub_48B9A(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
 				break;
 			case 0x048BCDu:
 				sub_48BCD(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
@@ -8785,6 +8791,9 @@ uint32_t sub_0041C(uint16_t bw, uint32_t direction)
 			case 0x04BE90u:
 				sub_4BE90(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
 				break;
+			case 0x04BF2Fu:
+				sub_4BF2F(direction, &aw, &bp, &ix, &ds1);
+				break;
 			case 0x04BF35u:
 				sub_4BF35(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
 				break;
@@ -8805,6 +8814,12 @@ uint32_t sub_0041C(uint16_t bw, uint32_t direction)
 				break;
 			case 0x04C031u:
 				sub_4C031(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04C092u:
+				sub_4C092(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04C0B7u:
+				sub_4C0B7(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
 				break;
 			case 0x04C153u:
 				sub_4C153(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
@@ -8829,6 +8844,12 @@ uint32_t sub_0041C(uint16_t bw, uint32_t direction)
 				break;
 			case 0x04C2E3u:
 				sub_4C2E3(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy);
+				break;
+			case 0x04C313u:
+				sub_4C313(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1);
+				break;
+			case 0x04C34Au:
+				sub_4C34A(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
 				break;
 			case 0x04DF10u:
 				sub_4DF10(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
@@ -9307,8 +9328,56 @@ uint32_t sub_0041C(uint16_t bw, uint32_t direction)
 			case 0x051752u:
 				sub_51752(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
 				break;
+			case 0x051776u:
+				sub_51776(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
 			case 0x051797u:
 				sub_51797(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x0517CFu:
+				sub_517CF(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x0517F5u:
+				sub_517F5(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x05182Du:
+				sub_5182D(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x051878u:
+				sub_51878(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x0518ABu:
+				sub_518AB(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x0518D3u:
+				sub_518D3(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x0518FEu:
+				sub_518FE(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x051915u:
+				sub_51915(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x051938u:
+				sub_51938(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x05194Au:
+				sub_5194A(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x0519ACu:
+				sub_519AC();
+				break;
+			case 0x0519B9u:
+				sub_519B9(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x0519DEu:
+				sub_519DE(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x051A4Eu:
+				sub_51A4E(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x051A73u:
+				sub_51A73(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
 				break;
 			case 0x051B00u:
 				sub_51B00(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
@@ -9318,6 +9387,18 @@ uint32_t sub_0041C(uint16_t bw, uint32_t direction)
 				break;
 			case 0x051B5Fu:
 				sub_51B5F(&aw, &cw, &bp, &ix, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
+				break;
+			case 0x051B7Du:
+				sub_51B7D(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x051BCFu:
+				sub_51BCF(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x051C00u:
+				sub_51C00(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x051C75u:
+				sub_51C75(direction, &aw, &bp, &ix, &ds1);
 				break;
 			case 0x052292u:
 				sub_52292(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
@@ -9492,6 +9573,18 @@ uint32_t sub_0041C(uint16_t bw, uint32_t direction)
 				break;
 			case 0x0535EFu:
 				sub_535EF(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x05360Eu:
+				sub_5360E();
+				break;
+			case 0x053620u:
+				sub_53620();
+				break;
+			case 0x05362Eu:
+				sub_5362E();
+				break;
+			case 0x05363Fu:
+				sub_5363F();
 				break;
 			case 0x053668u:
 				sub_53668(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);

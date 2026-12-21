@@ -44,6 +44,8 @@
  *      --video-shot N FILE  frame N as the C video (runtime/src/m92/video.c) draws it (PPM)
  *      --video-shots FIRST STEP LAST DIR   the same, every STEP frames, as DIR/N.ppm
  *      --dump N FILE        the work RAM (0xe0000-0xeffff, little-endian words) at frame N, as often as wanted
+ *      --poke N ADDR BYTE   writes BYTE to the work RAM at ADDR (0xe0000-0xeffff) at frame N (a stage to start at)
+ *      --keep N ADDR BYTE   the same at every frame from N on (a player's health kept up), as often as wanted
  *      --sound-dump N FILE  the sound RAM (0xa0000-0xa3fff) at frame N, as often as wanted
  *    With M92REF_SOUND_TRACE=FILE in the environment, every V35 instruction (PS:IP, its cycles so far, its time)
  *    and every change of its INTP lines go to FILE: where the translated sound program and MAME's part, if they do
@@ -1471,6 +1473,8 @@ int main(int argc, char **argv)
 	std::string regions = "build/regions", coverage, sound_coverage, sound_edges, jumps_path, hashes_path;
 	u64 frames = 600;
 	std::multimap<u64, std::string> shots, vshots, dumps, sound_dumps;
+	struct ram_write { u64 frame; u32 address; u8 value; bool keep; };
+	std::vector<ram_write> ram_writes;
 	std::set<u64> coins, starts, tests;
 	std::vector<std::tuple<u64, u64, u8>> holds;
 	bool flip = false, service = false, block_timing = false, sound_block_timing = false, no_sound = false;
@@ -1501,6 +1505,13 @@ int main(int argc, char **argv)
 				vshots.emplace(n, dir + "/" + std::to_string(n) + ".ppm");
 		}
 		else if (option == "--dump") { const u64 n = std::stoull(next()); dumps.emplace(n, next()); }
+		else if (option == "--poke" || option == "--keep") {
+			const u64 n = std::stoull(next(), nullptr, 0);
+			const u32 address = u32(std::stoul(next(), nullptr, 0));
+			const u8 value = u8(std::stoul(next(), nullptr, 0));
+			if (address < 0xe0000 || address > 0xeffff) { std::fprintf(stderr, "%s: 0xe0000-0xeffff\n", option.c_str()); return 1; }
+			ram_writes.push_back({ n, address, value, option == "--keep" });
+		}
 		else if (option == "--sound-dump") { const u64 n = std::stoull(next()); sound_dumps.emplace(n, next()); }
 		else if (option == "--coin") coins.insert(std::stoull(next()));
 		else if (option == "--start") starts.insert(std::stoull(next()));
@@ -1614,6 +1625,11 @@ int main(int argc, char **argv)
 						std::fwrite(bytes, 1, 2, file);
 					}
 					std::fclose(file);
+				}
+			for (const ram_write &w : ram_writes)
+				if (w.frame == f || (w.keep && f > w.frame)) {
+					u16 &word = m.work_ram[(w.address - 0xe0000) >> 1];
+					word = (w.address & 1) ? u16((word & 0x00ff) | (w.value << 8)) : u16((word & 0xff00) | w.value);
 				}
 			for (auto [at, end] = sound_dumps.equal_range(f); at != end; ++at)
 				if (std::FILE *file = std::fopen(at->second.c_str(), "wb")) {

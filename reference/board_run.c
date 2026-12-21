@@ -5,7 +5,9 @@
  *
  *   build/board_run [--regions DIR] [--frames N] [--coin N] [--start N] [--test N] [--hold N COUNT BITS]
  *                   [--service] [--flip] [--hashes FILE] [--video-shots FIRST STEP LAST DIR] [--audio FILE]
+ *                   [--poke F ADDR BYTE] [--keep F ADDR BYTE] [--lives-bits N]
  *
+ * --poke: write BYTE to work RAM at ADDR (0xE0000-0xEFFFF) before frame F; --keep: and before every frame after.
  * --audio: the sound out, 48000 Hz mono, as 32-bit float samples.
  */
 #include <stdio.h>
@@ -16,7 +18,7 @@
 #include "m92/inputs.h"
 #include "v33/program.h"
 
-#define MAX_EVENTS 4096
+#define MAX_EVENTS 16384
 
 static unsigned char *load(const char *dir, const char *name, size_t size)
 {
@@ -43,6 +45,8 @@ struct run {
 	int coin_count, start_count, test_count;
 	unsigned long long holds[MAX_EVENTS][3];
 	int hold_count;
+	unsigned long long ram_writes[MAX_EVENTS][4];   /* frame, address, byte, every frame from then on */
+	int ram_write_count;
 	unsigned long long shot_first, shot_step, shot_last;
 	const char *shot_dir;
 	FILE *hashes;
@@ -109,6 +113,13 @@ static void on_frame(void *context)
 		snprintf(path, sizeof(path), "%s/%llu.ppm", r->shot_dir, f);
 		picture(b, path);
 	}
+	for (int i = 0; i < r->ram_write_count; i++)
+		if (r->ram_writes[i][0] == f || (r->ram_writes[i][3] && f > r->ram_writes[i][0])) {
+			const uint32_t address = (uint32_t)r->ram_writes[i][1];
+			uint16_t *word = &b->work_ram[(address - 0xe0000u) >> 1];
+			const uint16_t value = (uint16_t)r->ram_writes[i][2];
+			*word = (address & 1) ? (uint16_t)((*word & 0x00ffu) | value << 8) : (uint16_t)((*word & 0xff00u) | value);
+		}
 	if (++r->frame >= r->frames) {
 		r->stop = 1;
 		return;
@@ -145,6 +156,13 @@ int main(int argc, char **argv)
 			r.shot_dir = NEXT();
 		} else if (!strcmp(o, "--service")) service = 1;
 		else if (!strcmp(o, "--flip")) flip = 1;
+		else if ((!strcmp(o, "--poke") || !strcmp(o, "--keep")) && r.ram_write_count < MAX_EVENTS) {
+			unsigned long long *w = r.ram_writes[r.ram_write_count++];
+			w[3] = !strcmp(o, "--keep");
+			w[0] = strtoull(NEXT(), NULL, 0);
+			w[1] = (strtoull(NEXT(), NULL, 0) & 0xffffu) | 0xe0000u;
+			w[2] = strtoull(NEXT(), NULL, 0) & 0xffu;
+		}
 		else if (!strcmp(o, "--lives-bits")) lives_bits = atoi(NEXT()) & 3;   /* DSW SW1:1-2 */
 		else if (!strcmp(o, "--margin")) margin = atoi(NEXT());
 		else if (!strcmp(o, "--restart")) restart = strtoull(NEXT(), NULL, 0);

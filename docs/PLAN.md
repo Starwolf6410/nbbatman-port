@@ -64,27 +64,34 @@ the game.
      ...): the immediates its callers load into those registers (4000:8EEB, the stage 3 boss's parts);
      a task variable loaded from a table of near pointers (MOV AW, PS:[BW+TABLE]; MOV [D], AW) after an AND
      that says how many entries it has (2000:CC54's four into [94h], called at 2000:CECD, D00C, D568, D72E), or
-     into a new task's variable (MOV ES:[D], AW: 4000:8577's into [92h]);
+     into a new task's variable (MOV ES:[D], AW: 4000:8577's into [92h]), or a variable that indexes its own
+     tables (MOV IX, TABLE; ADD IX, [D]; MOV AW, PS:[IX]; MOV [D], AW: 4000:C5B9's [92h], called at 4000:A2B6 in
+     stage 4);
    - and since the game has more interpreters of its own than these, each far call through data (CALL FAR
      [mem], but the scheduler's) takes every far call's target the analysis knows, direct or found above: 823
      functions, so a list that no rule above reads still calls code the C has.
    BR FAR [0] (a task going on at once where it resumes) takes the scheduler's targets; BR [0] the IPs written
-   just before it; a jump through a table masked just before (AND BW, 3) the table's entries. Each target found
+   just before it and the scheduler's targets in its own segment (4000:A252, in stage 4); a jump through a table masked just before (AND BW, 3) the table's entries. Each target found
    so is kept only where it reads as code (`plausible`: no invalid opcode, none of the opcodes the game never
    runs, no far call or jump through a register, no instruction inside one already found); two found in the same round can still cut into each other,
    so one that starts inside another instruction (or in the interrupt vectors, below 0x400) is dropped and the analysis run again without it, and the
    analysis checks that no byte decodes as two instructions. With the reference's traces of 9 plays (a scripted
    game into stage 1's second part, and eight random 30,000-frame games with each character and continues) the
-   analysis finds 67,898 instructions, all 33,374 the game ran in them, and 3,548 resume points; 177 random
+   analysis found 67,898 instructions, all 33,374 the game ran in them, and 3,548 resume points. Then every stage:
+   the reference (`m92ref --poke F ADDR BYTE`, `--keep F ADDR BYTE`) started at each of the seven, two 80,000-frame
+   random games each, with the stage poked into 0xE2546 as the game starts it (frame 1996) and player 1's health
+   (0xE41A4, 0xE41BA) and lives (0xE4222) held; between them they cleared every stage and reached the ending.
+   With their traces too the analysis finds 69,671 instructions and all 64,834 the game ran, and the same 14 starts
+   on the C board all run their 80,000 frames; 177 random
    games on the C board (30,000 frames, the last ten 60,000) found what the rules above now cover, and the
    9 run on the last build (seed 47 and six of 60,000 frames among them) run to the end. The seven near calls through 4000's [92h] (4000:A14D-AB43) that had no target are the stage 3 boss's,
    which 4000:8577's table gives. An
    indirect jump or call that no trace and no rule gives a target is still written, with none. The decompiled
    C stops loudly at a target it does not have (`v33_invalid_jump`, with the address and the block before it);
    the app shows that address on the screen and stops the CPU, rather than the game going on with a task that
-   never runs. To do: longer traces (later stages, the ending, the test menu's pages). The sound program's (`tools/disassemble_sound.py`, `sound_symbols.txt`): 1854 instructions from the
+   never runs. To do: the test menu's pages. The sound program's (`tools/disassemble_sound.py`, `sound_symbols.txt`): 1854 instructions from the
    V35's reset and vectors, its dispatcher's six tables and the targets the reference saw (`m92ref --sound-edges`),
-   every one of the 1575 it ran in the traces; two bytes the decryption leaves unknown run as NOP, as in MAME
+   every one of the 1776 it ran in the traces (the stage runs included); two bytes the decryption leaves unknown run as NOP, as in MAME
 3. **The reference** (`m92ref`) — done, and identical to MAME: MAME's V33 and V35 cores, unchanged, on a stand-in
    of MAME's framework (`reference/stub_nec/emu.h`) that carries MAME's scheduler, timers and attotime line for line,
    and the board around them (`reference/m92ref.cpp`): the memory map and the bank, the uPD71059, the latches, the
