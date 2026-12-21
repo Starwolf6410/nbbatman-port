@@ -2099,6 +2099,9 @@ void sub_06951(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 	case 0x048801u:
 		sub_48801(&aw_2, &dw, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
 		break;
+	case 0x048A6Du:
+		sub_48A6D(&aw_2, &cw_2, &dw, &bw, &bp_2, &ix_2, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow, &direction);
+		break;
 	case 0x048CF0u:
 		sub_48CF0(direction, &aw_2, &cw_2, &dw, &bw, &bp_2, &ix_2, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
 		break;
@@ -4593,6 +4596,9 @@ void sub_06951(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 		break;
 	case 0x048801u:
 		sub_48801(&aw_2, &dw, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
+		break;
+	case 0x048A6Du:
+		sub_48A6D(&aw_2, &cw_2, &dw, &bw, &bp_2, &ix_2, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow, &direction);
 		break;
 	case 0x048CF0u:
 		sub_48CF0(direction, &aw_2, &cw_2, &dw, &bw, &bp_2, &ix_2, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
@@ -8692,6 +8698,9 @@ void sub_0704D(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			case 0x048801u:
 				sub_48801(&aw, &dw, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
 				break;
+			case 0x048A6Du:
+				sub_48A6D(&aw, &cw, &dw, &bw, &bp, &ix, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow, &direction);
+				break;
 			case 0x048CF0u:
 				sub_48CF0(direction, &aw, &cw, &dw, &bw, &bp, &ix, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
 				break;
@@ -11218,6 +11227,9 @@ void sub_0704D(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 				break;
 			case 0x048801u:
 				sub_48801(&aw, &dw, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
+				break;
+			case 0x048A6Du:
+				sub_48A6D(&aw, &cw, &dw, &bw, &bp, &ix, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow, &direction);
 				break;
 			case 0x048CF0u:
 				sub_48CF0(direction, &aw, &cw, &dw, &bw, &bp, &ix, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);

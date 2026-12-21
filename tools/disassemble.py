@@ -1000,17 +1000,22 @@ def task_jumps(analysis, window=0x40):
     return found
 
 
-def table_variables(analysis, back=6):
+def table_variables(analysis, back=10):
     """A task variable loaded from a table of near pointers: MOV AW, PS:[BW+TABLE] (or [IX+TABLE]) then MOV
-    [D], AW (2E 8B 87/84 table, A3 d, d below 100h), the index masked a few instructions before it (AND AW, N:
-    25 n 00, or 83 E0 n, n + 1 a power of two), which gives the table's length. Its entries go to
-    TASK_VARIABLES for the calls through the variable."""
+    [D], AW (2E 8B 87/84 table, A3 d, d below 100h; or a new task's, MOV ES:[D], AW: 26 A3 d 00), the index
+    masked a few instructions before it (AND AW, N: 25 n 00, 83 E0 n; AND BW or IX, N: 81 E3/E6 n 00, 83 E3/E6
+    n; n + 1 a power of two), which gives the table's length. Its entries go to TASK_VARIABLES, in the code's
+    segment, for the calls through the variable (2000:CC54's into its own [94h]; 4000:8577's into a new task's
+    [92h], the stage 3 boss's)."""
     for address, instruction in analysis.instructions.items():
         raw = instruction.bytes
         if len(raw) != 5 or raw[:3] not in (b"\x2E\x8B\x87", b"\x2E\x8B\x84"):
             continue
         store = analysis.instructions.get(address + 5)
-        if store is None or len(store.bytes) != 3 or store.bytes[0] != 0xA3 or store.bytes[2] != 0:
+        if store is None:
+            continue
+        code = store.bytes[1:] if store.bytes[:1] == b"\x26" else store.bytes
+        if len(code) != 3 or code[0] != 0xA3 or code[2] != 0:
             continue
         mask, at = None, address
         for _ in range(back):
@@ -1020,16 +1025,19 @@ def table_variables(analysis, back=6):
             if previous is None:
                 break
             at -= previous.length
-            if previous.bytes[:1] == b"\x25" and len(previous.bytes) == 3 and previous.bytes[2] == 0:
-                mask = previous.bytes[1]
-            elif previous.bytes[:2] == b"\x83\xE0" and len(previous.bytes) == 3:
-                mask = previous.bytes[2]
+            code_ = previous.bytes
+            if code_[:1] == b"\x25" and len(code_) == 3 and code_[2] == 0:
+                mask = code_[1]
+            elif code_[:2] in (b"\x83\xE0", b"\x83\xE3", b"\x83\xE6") and len(code_) == 3:
+                mask = code_[2]
+            elif code_[:2] in (b"\x81\xE3", b"\x81\xE6") and len(code_) == 4 and code_[3] == 0:
+                mask = code_[2]
             if mask is not None:
                 break
         if mask is None or mask & (mask + 1) or mask > 0x3F:
             continue
         table, cs = raw[3] | raw[4] << 8, instruction.cs
-        TASK_VARIABLES.setdefault((cs, store.bytes[1]), set()).update(
+        TASK_VARIABLES.setdefault((cs, code[1]), set()).update(
             word_at(analysis, cs, table + 2 * index) for index in range(mask + 1))
 
 

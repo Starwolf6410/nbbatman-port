@@ -5957,6 +5957,9 @@ void sub_05A4D(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			case 0x048801u:
 				sub_48801(&aw, &dw, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
 				break;
+			case 0x048A6Du:
+				sub_48A6D(&aw, &cw, &dw, &bw, &bp, &ix, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow, &direction);
+				break;
 			case 0x048CF0u:
 				sub_48CF0(direction, &aw, &cw, &dw, &bw, &bp, &ix, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
 				break;

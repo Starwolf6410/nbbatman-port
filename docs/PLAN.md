@@ -63,7 +63,8 @@ the game.
      resume points handed in registers to a near routine that stores them into other tasks' [0] (MOV ES:[0], AW
      ...): the immediates its callers load into those registers (4000:8EEB, the stage 3 boss's parts);
      a task variable loaded from a table of near pointers (MOV AW, PS:[BW+TABLE]; MOV [D], AW) after an AND
-     that says how many entries it has (2000:CC54's four into [94h], called at 2000:CECD, D00C, D568, D72E);
+     that says how many entries it has (2000:CC54's four into [94h], called at 2000:CECD, D00C, D568, D72E), or
+     into a new task's variable (MOV ES:[D], AW: 4000:8577's into [92h]);
    - and since the game has more interpreters of its own than these, each far call through data (CALL FAR
      [mem], but the scheduler's) takes every far call's target the analysis knows, direct or found above: 823
      functions, so a list that no rule above reads still calls code the C has.
@@ -76,8 +77,8 @@ the game.
    game into stage 1's second part, and eight random 30,000-frame games with each character and continues) the
    analysis finds 67,898 instructions, all 33,374 the game ran in them, and 3,548 resume points; 177 random
    games on the C board (30,000 frames, the last ten 60,000) found what the rules above now cover, and the
-   9 run on the last build (seed 47 and six of 60,000 frames among them) run to the end. Seven near calls through a task variable its code computes (4000:A14D and six more in 4000:A1xx-AB43)
-   have no target. An
+   9 run on the last build (seed 47 and six of 60,000 frames among them) run to the end. The seven near calls through 4000's [92h] (4000:A14D-AB43) that had no target are the stage 3 boss's,
+   which 4000:8577's table gives. An
    indirect jump or call that no trace and no rule gives a target is still written, with none. The decompiled
    C stops loudly at a target it does not have (`v33_invalid_jump`, with the address and the block before it);
    the app shows that address on the screen and stops the CPU, rather than the game going on with a task that
