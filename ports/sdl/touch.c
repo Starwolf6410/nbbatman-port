@@ -161,6 +161,7 @@ void touch_down(struct touch *touch, uint64_t id, float x, float y)
 				case MENU_SERVICE_MODE: touch->toggle_service_mode = true; break;
 				case MENU_SERVICE_COIN: touch->service_coins++; break;
 				case MENU_PICTURE: touch->next_picture = true; break;
+				case MENU_LIVES: touch->next_lives = true; break;
 				case MENU_RESET: touch->reset = true; touch->menu_open = false; break;
 				case MENU_RESUME: touch->menu_open = false; break;
 				default: break;
@@ -264,10 +265,11 @@ struct touch_output touch_poll(struct touch *touch)
 	output.service_coins = touch->service_coins;
 	output.toggle_service_mode = touch->toggle_service_mode;
 	output.next_picture = touch->next_picture;
+	output.next_lives = touch->next_lives;
 	output.reset = touch->reset;
 	output.menu_open = touch->menu_open;
 	touch->coins = touch->service_coins = 0;
-	touch->toggle_service_mode = touch->next_picture = touch->reset = false;
+	touch->toggle_service_mode = touch->next_picture = touch->next_lives = touch->reset = false;
 	return output;
 }
 
@@ -286,6 +288,11 @@ const char *touch_menu_label(const struct touch *touch, enum touch_menu_item ite
 	case MENU_PICTURE:
 		return touch->picture == PICTURE_4_3 ? "PICTURE: 4:3" : touch->picture == PICTURE_WIDE ? "PICTURE: WIDE" :
 		                                                                                         "PICTURE: FULL SCREEN";
+	case MENU_LIVES: {
+		static const char *lives[] = {"LIVES: 1 (restarts)", "LIVES: 2 (restarts)", "LIVES: 3 (restarts)",
+		                              "LIVES: 4 (restarts)"};
+		return lives[(touch->lives >= 1 && touch->lives <= 4 ? touch->lives : 2) - 1];
+	}
 	case MENU_RESET: return "RESET GAME";
 	case MENU_RESUME: return "RESUME";
 	default: return "";

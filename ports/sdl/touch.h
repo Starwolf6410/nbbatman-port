@@ -40,6 +40,7 @@ enum touch_menu_item {
 	MENU_TEST,            /* the test switch, held while touched */
 	MENU_SERVICE_COIN,
 	MENU_PICTURE,         /* the picture's shape: full screen, 4:3, wide */
+	MENU_LIVES,           /* the lives a credit gives (the DIP switch SW1:1-2): 1 to 4, and the board restarts */
 	MENU_RESET,
 	MENU_RESUME,
 	MENU_ITEMS
@@ -76,6 +77,7 @@ struct touch_output {
 	int service_coins;       /* MENU > SERVICE COIN */
 	bool toggle_service_mode;
 	bool next_picture;       /* MENU > PICTURE: the next shape */
+	bool next_lives;         /* MENU > LIVES: the next number */
 	bool reset;
 	bool menu_open;          /* the menu shows: the game pauses */
 };
@@ -94,9 +96,10 @@ struct touch {
 	bool menu_open;
 	bool service_mode;       /* shown in the menu */
 	enum touch_picture picture;    /* shown in the menu */
+	int lives;               /* shown in the menu: 1 to 4 */
 	bool visible;            /* hidden while a game controller is used */
 	int coins, service_coins;
-	bool toggle_service_mode, next_picture, reset;
+	bool toggle_service_mode, next_picture, next_lives, reset;
 };
 
 void touch_layout(struct touch_layout *layout, float width, float height, struct touch_rect safe);

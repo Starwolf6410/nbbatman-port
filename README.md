@@ -34,7 +34,8 @@ A release is made by GitHub Actions: on the repository's page, **Actions > build
   the sides; the game never meant them to be seen, and they can look untidy).
 - Touch controls: a stick under the left thumb, ATTACK, JUMP and SPECIAL (both) on the right, START, and **COIN**.
 - **MENU**: the operator's switches: SERVICE MODE (the board's service switch: the game's own service mode, its
-  settings and tests), the TEST switch, SERVICE COIN, PICTURE, RESET.
+  settings and tests), the TEST switch, SERVICE COIN, PICTURE, LIVES (the lives a credit gives, 1 to 4: the
+  board's DIP switch, 2 as the arcade set it; kept between runs, and the game restarts), RESET.
 - Game controllers (MFi, Xbox, PlayStation, Switch Pro); the touch controls hide while one is used.
 - Your `nbbatman.zip` goes in the app's folder in the Files app (**On My iPhone > Bat Man**); the app reads the
   graphics, the sound and the programs' data out of it each time it starts.

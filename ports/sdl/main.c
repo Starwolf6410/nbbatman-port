@@ -19,7 +19,8 @@
  * stay in the safe area.
  *
  * Service mode (MENU > SERVICE MODE) is the board's DIP switch, which the game reads as it starts: the board
- * restarts (m92_board_free, m92_board_init), as it does for RESET.
+ * restarts (m92_board_free, m92_board_init), as it does for RESET. So does MENU > LIVES (kept between runs), the
+ * lives a credit gives: the DIP switch SW1:1-2 (MAME's nbbatman: 0 one, 3 two, the arcade's, 2 three, 1 four).
  *
  * The ROM set: on iOS the app's Documents folder, which the Files app shows (On My iPhone > Bat Man) once it holds
  * a file: the app writes its instructions there ("Put nbbatman.zip here.txt"). On a computer the folder of the
@@ -74,6 +75,7 @@ struct app {
 	bool open_menu;
 	int restarts;
 	enum touch_picture picture_mode;
+	int lives;    /* 1 to 4 */
 	uint64_t coin_at, start_at;
 #ifdef NBBATMAN_GAME
 	struct romload regions;
@@ -246,7 +248,16 @@ static void layout(struct app *app)
 #endif
 }
 
-/* the picture's shape, kept between runs (the app's preferences folder) */
+/* the lives a credit gives, on the DIP switch SW1:1-2 */
+static void set_lives(struct app *app, int lives)
+{
+	static const uint16_t bits[] = {0x0000u, 0x0003u, 0x0002u, 0x0001u};
+	app->lives = lives >= 1 && lives <= 4 ? lives : 2;
+	app->controls.dip_switches = (uint16_t)((app->controls.dip_switches & ~0x0003u) | bits[app->lives - 1]);
+	app->touch.lives = app->lives;
+}
+
+/* the picture's shape and the lives, kept between runs (the app's preferences folder) */
 static char *settings_path(void)
 {
 	char *folder = SDL_GetPrefPath("nbbatman-port", "BatMan");
@@ -264,9 +275,12 @@ static void load_settings(struct app *app)
 	size_t size = 0;
 	char *text = path ? SDL_LoadFile(path, &size) : NULL;
 	if (text) {
-		int value = 0;
-		if (SDL_sscanf(text, "picture %d", &value) == 1 && value >= 0 && value < PICTURES)
+		int value = 0, lives = 0;
+		int read = SDL_sscanf(text, "picture %d lives %d", &value, &lives);
+		if (read >= 1 && value >= 0 && value < PICTURES)
 			app->picture_mode = (enum touch_picture)value;
+		if (read == 2)
+			app->lives = lives;
 		SDL_free(text);
 	}
 	SDL_free(path);
@@ -275,8 +289,8 @@ static void load_settings(struct app *app)
 static void save_settings(const struct app *app)
 {
 	char *path = settings_path();
-	char text[32];
-	int length = SDL_snprintf(text, sizeof(text), "picture %d\n", (int)app->picture_mode);
+	char text[48];
+	int length = SDL_snprintf(text, sizeof(text), "picture %d\nlives %d\n", (int)app->picture_mode, app->lives);
 	if (path && !SDL_SaveFile(path, text, (size_t)length))
 		SDL_Log("settings: %s", SDL_GetError());
 	SDL_free(path);
@@ -408,6 +422,11 @@ static void frame(struct app *app)
 		app->touch.picture = app->picture_mode;
 		save_settings(app);
 		layout(app);
+	}
+	if (touch.next_lives) {
+		set_lives(app, app->lives % 4 + 1);
+		save_settings(app);
+		restart_board(app);
 	}
 	if (app->coin_at && app->frames == app->coin_at)
 		m92_coin_insert(&app->coins, 0);
@@ -646,11 +665,13 @@ SDL_AppResult SDL_AppInit(void **state, int argc, char **argv)
 	SDL_SetRenderVSync(app->renderer, 1);
 	m92_controls_init(&app->controls);
 	m92_coins_init(&app->coins);
+	app->lives = 2;
 	load_settings(app);
 	if (picture)
 		app->picture_mode = !strcmp(picture, "wide") ? PICTURE_WIDE : !strcmp(picture, "4:3") ? PICTURE_4_3 : PICTURE_FULL;
 	layout(app);
 	app->touch.picture = app->picture_mode;    /* after touch_init, which layout's first call makes */
+	set_lives(app, app->lives);
 	find_rom(app, rom);
 #ifdef NBBATMAN_GAME
 	if (!app->screenshot && SDL_InitSubSystem(SDL_INIT_AUDIO)) {

@@ -2,7 +2,7 @@
  *    Name:        main_00.c
  *    Description: the main program's functions, part 00 (in the order of their addresses)
  *    Created:     18-12-2026
- *    Modified:    20-12-2026
+ *    Modified:    21-12-2026
  *
  *    Ninja Baseball Bat Man: the main program (the V33's) decompiled into C by tools/v33/decompile.py.
  */
@@ -8047,14 +8047,38 @@ uint32_t sub_0041C(uint16_t bw, uint32_t direction)
 			case 0x04771Cu:
 				sub_4771C(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
 				break;
+			case 0x047727u:
+				sub_47727(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
 			case 0x047741u:
 				sub_47741(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
 				break;
 			case 0x04775Bu:
 				sub_4775B(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
 				break;
+			case 0x047775u:
+				sub_47775(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
 			case 0x047797u:
 				sub_47797(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x0477ADu:
+				sub_477AD(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x0477C8u:
+				sub_477C8(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x0477DEu:
+				sub_477DE(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x047800u:
+				sub_47800(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x047816u:
+				sub_47816(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x047849u:
+				sub_47849(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
 				break;
 			case 0x047858u:
 				sub_47858(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
@@ -8067,6 +8091,18 @@ uint32_t sub_0041C(uint16_t bw, uint32_t direction)
 				break;
 			case 0x047897u:
 				sub_47897(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x0478A6u:
+				sub_478A6(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x0478EBu:
+				sub_478EB(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04790Au:
+				sub_4790A(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x047917u:
+				sub_47917(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
 				break;
 			case 0x047928u:
 				sub_47928(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
@@ -8524,8 +8560,134 @@ uint32_t sub_0041C(uint16_t bw, uint32_t direction)
 			case 0x04AF91u:
 				sub_4AF91(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
 				break;
+			case 0x04AFA9u:
+				sub_4AFA9(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04AFD5u:
+				sub_4AFD5(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04AFF4u:
+				sub_4AFF4(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04B00Bu:
+				sub_4B00B(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04B03Du:
+				sub_4B03D(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04B06Du:
+				sub_4B06D(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04B09Eu:
+				sub_4B09E(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04B0CFu:
+				sub_4B0CF(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
 			case 0x04B100u:
 				sub_4B100(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04B140u:
+				sub_4B140(&aw, &cw, &bw_2, &bp, &ix, &iy, &ds1);
+				break;
+			case 0x04B169u:
+				sub_4B169(&aw, &cw, &bw_2, &ix, &ds1);
+				break;
+			case 0x04B170u:
+				sub_4B170(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04B19Du:
+				sub_4B19D(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04B1BCu:
+				sub_4B1BC(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04B1E3u:
+				sub_4B1E3(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04B206u:
+				sub_4B206(direction, &aw, &cw, &bw_2, &bp, &ix, &iy, &ds1);
+				break;
+			case 0x04B248u:
+				sub_4B248(&aw, &cw, &bw_2, &ix, &ds1);
+				break;
+			case 0x04B297u:
+				sub_4B297(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04B2E1u:
+				sub_4B2E1(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04B35Cu:
+				sub_4B35C(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04B3A3u:
+				sub_4B3A3(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04B3C6u:
+				sub_4B3C6(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04B416u:
+				sub_4B416(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04B493u:
+				sub_4B493(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04B522u:
+				sub_4B522(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04B56Fu:
+				sub_4B56F(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04B588u:
+				sub_4B588(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04B5ABu:
+				sub_4B5AB(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04B628u:
+				sub_4B628(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04B667u:
+				sub_4B667(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04B6AAu:
+				sub_4B6AA(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04B725u:
+				sub_4B725(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04B73Cu:
+				sub_4B73C(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04B78Du:
+				sub_4B78D(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04B7E5u:
+				sub_4B7E5(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1);
+				break;
+			case 0x04B7FCu:
+				sub_4B7FC(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04B83Cu:
+				sub_4B83C(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04B894u:
+				sub_4B894(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04B91Fu:
+				sub_4B91F(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04B984u:
+				sub_4B984(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04B9FCu:
+				sub_4B9FC(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04BA41u:
+				sub_4BA41(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04BA6Eu:
+				sub_4BA6E(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
 				break;
 			case 0x04BAACu:
 				sub_4BAAC(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1);
@@ -8550,6 +8712,30 @@ uint32_t sub_0041C(uint16_t bw, uint32_t direction)
 				break;
 			case 0x04BBFCu:
 				sub_4BBFC(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04BC7Du:
+				sub_4BC7D(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04BCA2u:
+				sub_4BCA2(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04BD10u:
+				sub_4BD10(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04BD43u:
+				sub_4BD43(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04BDB4u:
+				sub_4BDB4(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04BDE7u:
+				sub_4BDE7(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04BE4Cu:
+				sub_4BE4C(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
+				break;
+			case 0x04BE90u:
+				sub_4BE90(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);
 				break;
 			case 0x04BF35u:
 				sub_4BF35(&aw, &cw, &dw, &bw_2, &bp, &ix, &iy, &ds1, &direction);

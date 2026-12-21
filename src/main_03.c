@@ -2,7 +2,7 @@
  *    Name:        main_03.c
  *    Description: the main program's functions, part 03 (in the order of their addresses)
  *    Created:     18-12-2026
- *    Modified:    20-12-2026
+ *    Modified:    21-12-2026
  *
  *    Ninja Baseball Bat Man: the main program (the V33's) decompiled into C by tools/v33/decompile.py.
  */
@@ -1657,6 +1657,9 @@ void sub_06951(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 		break;
 	case 0x030A93u:
 		sub_30A93(&aw_2, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
+		break;
+	case 0x030ABFu:
+		sub_30ABF(aw_2, cw_2, dw, &bp_2, &ix_2, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
 		break;
 	case 0x030ACFu:
 		sub_30ACF(aw_2, cw_2, &bp_2, &ix_2, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
@@ -4149,6 +4152,9 @@ void sub_06951(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 		break;
 	case 0x030A93u:
 		sub_30A93(&aw_2, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
+		break;
+	case 0x030ABFu:
+		sub_30ABF(aw_2, cw_2, dw, &bp_2, &ix_2, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
 		break;
 	case 0x030ACFu:
 		sub_30ACF(aw_2, cw_2, &bp_2, &ix_2, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
@@ -8245,6 +8251,9 @@ void sub_0704D(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 			case 0x030A93u:
 				sub_30A93(&aw, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
 				break;
+			case 0x030ABFu:
+				sub_30ABF(aw, cw, dw, &bp, &ix, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
+				break;
 			case 0x030ACFu:
 				sub_30ACF(aw, cw, &bp, &ix, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
 				break;
@@ -10768,6 +10777,9 @@ void sub_0704D(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 				break;
 			case 0x030A93u:
 				sub_30A93(&aw, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
+				break;
+			case 0x030ABFu:
+				sub_30ABF(aw, cw, dw, &bp, &ix, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
 				break;
 			case 0x030ACFu:
 				sub_30ACF(aw, cw, &bp, &ix, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);

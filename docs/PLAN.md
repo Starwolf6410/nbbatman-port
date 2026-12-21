@@ -60,6 +60,8 @@ the game.
      PS:[IX+TABLE], or ADD BW, TABLE before CALL WORD PS:[BW]) with targets known already, to the next table
      its segment reads that way, near those;
      a global's near pointer (CALL WORD SS:[D]) from the immediates written to it;
+     resume points handed in registers to a near routine that stores them into other tasks' [0] (MOV ES:[0], AW
+     ...): the immediates its callers load into those registers (4000:8EEB, the stage 3 boss's parts);
      a task variable loaded from a table of near pointers (MOV AW, PS:[BW+TABLE]; MOV [D], AW) after an AND
      that says how many entries it has (2000:CC54's four into [94h], called at 2000:CECD, D00C, D568, D72E);
    - and since the game has more interpreters of its own than these, each far call through data (CALL FAR

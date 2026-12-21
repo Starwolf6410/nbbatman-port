@@ -294,6 +294,50 @@ def far_tables(analysis, window=0x20, limit=16):
     return found
 
 
+def register_resumes(analysis, body=48, back=6):
+    """Resume points handed to a near routine in registers: a routine that stores a register into another task's
+    [0] (MOV ES:[0], AW: 26 A3 00 00; MOV ES:[0], reg: 26 89 (reg << 3 | 6) 00 00; a MOV reg, reg before it adds
+    the source register) before its RET, and each CALL to it after MOV reg, IMM (B8+reg) for those registers: the
+    immediates, in the caller's segment (4000:8EEB, which gives the stage 3 boss's parts their resume points)."""
+    setters = {}
+    for address, instruction in analysis.instructions.items():
+        raw = instruction.bytes
+        if raw[:1] != b"\xE8" or len(raw) != 3:
+            continue
+        target = (instruction.cs * 16 + ((instruction.ip + 3 + (raw[1] | raw[2] << 8)) & 0xFFFF)) & 0xFFFFF
+        if target not in setters:
+            stored, moves, at = set(), [], target
+            for _ in range(body):
+                other = analysis.instructions.get(at)
+                if other is None or other.bytes in (b"\xC3", b"\xCB"):
+                    break
+                code = other.bytes
+                if code == b"\x26\xA3\x00\x00":
+                    stored.add(0)
+                elif len(code) == 5 and code[:2] == b"\x26\x89" and code[2] & 0xC7 == 6 and code[3:] == b"\0\0":
+                    stored.add(code[2] >> 3 & 7)
+                elif len(code) == 2 and code[0] == 0x8B and code[1] >> 6 == 3:
+                    moves.append((code[1] >> 3 & 7, code[1] & 7))
+                at += other.length
+            for destination, source in moves:
+                if destination in stored:
+                    stored.add(source)
+            setters[target] = stored
+        if not setters[target]:
+            continue
+        at = address
+        for _ in range(back):
+            previous = next((analysis.instructions[at - size] for size in range(1, 8)
+                             if at - size in analysis.instructions and
+                             analysis.instructions[at - size].length == size), None)
+            if previous is None:
+                break
+            at -= previous.length
+            code = previous.bytes
+            if len(code) == 3 and 0xB8 <= code[0] <= 0xBF and code[0] - 0xB8 in setters[target]:
+                yield instruction.cs, code[1] | code[2] << 8
+
+
 def task_tables(analysis, limit=16):
     """The tasks' resume points in tables in their code's segment: MOV AW, PS:[IX] after LDEA IX, [IX+TABLE]
     (8D B4 table, 2E 8B 04), MOV AW, PS:[BW+TABLE] (2E 8B 87 table) or MOV AW, PS:[BW] after ADD BW, TABLE (81
@@ -1178,7 +1222,9 @@ def analyze_once(source, rejected):
         recorded, record_calls = record_tasks(analysis)
         table_variables(analysis)
         action_calls = action_targets(analysis)
+        handed = {(cs, ip) for cs, ip in register_resumes(analysis) if plausible(analysis, cs, ip)}
         for site, targets in [(SCHEDULER, task_targets(analysis) | task_tables(analysis) | far_pointers(analysis) |
+                               handed |
                                far_tables(analysis) | resumes | spawned | staged | recorded |
                                nested_far_tables(analysis)), *task_jumps(analysis).items(),
                               *masked_tables(analysis).items(), *variable_calls(analysis).items(),

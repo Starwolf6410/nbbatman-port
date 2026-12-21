@@ -121,7 +121,7 @@ int main(int argc, char **argv)
 	const char *regions = "build/regions", *hashes_path = NULL, *audio_path = NULL;
 	static struct run r;
 	r.frames = 600;
-	int service = 0, flip = 0, margin = 0;
+	int service = 0, flip = 0, margin = 0, lives_bits = -1;
 	unsigned long long restart = 0;
 	for (int i = 1; i < argc; i++) {
 		const char *o = argv[i];
@@ -145,6 +145,7 @@ int main(int argc, char **argv)
 			r.shot_dir = NEXT();
 		} else if (!strcmp(o, "--service")) service = 1;
 		else if (!strcmp(o, "--flip")) flip = 1;
+		else if (!strcmp(o, "--lives-bits")) lives_bits = atoi(NEXT()) & 3;   /* DSW SW1:1-2 */
 		else if (!strcmp(o, "--margin")) margin = atoi(NEXT());
 		else if (!strcmp(o, "--restart")) restart = strtoull(NEXT(), NULL, 0);
 		else {
@@ -173,6 +174,8 @@ int main(int argc, char **argv)
 	r.controls.service_mode = service != 0;
 	if (flip)
 		r.controls.dip_switches &= (uint16_t)~0x0100;    /* DSW SW2:1, the flipped screen */
+	if (lives_bits >= 0)
+		r.controls.dip_switches = (uint16_t)((r.controls.dip_switches & ~3u) | (unsigned)lives_bits);
 	r.hashes = hashes_path ? fopen(hashes_path, "w") : NULL;
 	FILE *audio = audio_path ? fopen(audio_path, "wb") : NULL;
 
