@@ -1004,7 +1004,8 @@ def table_variables(analysis, back=10):
     """A task variable loaded from a table of near pointers: MOV AW, PS:[BW+TABLE] (or [IX+TABLE]) then MOV
     [D], AW (2E 8B 87/84 table, A3 d, d below 100h; or a new task's, MOV ES:[D], AW: 26 A3 d 00), the index
     masked a few instructions before it (AND AW, N: 25 n 00, 83 E0 n; AND BW or IX, N: 81 E3/E6 n 00, 83 E3/E6
-    n; n + 1 a power of two), which gives the table's length. Its entries go to TASK_VARIABLES, in the code's
+    n; n + 1 a power of two) or bounded (CMP AW, BW or IX, N; BC: 83 F8/FB/FE n, 72), which gives the table's
+    length. Its entries go to TASK_VARIABLES, in the code's
     segment, for the calls through the variable (2000:CC54's into its own [94h]; 4000:8577's into a new task's
     [92h], the stage 3 boss's), and a variable that indexes its own tables (below)."""
     for address, instruction in analysis.instructions.items():
@@ -1017,7 +1018,7 @@ def table_variables(analysis, back=10):
         code = store.bytes[1:] if store.bytes[:1] == b"\x26" else store.bytes
         if len(code) != 3 or code[0] != 0xA3 or code[2] != 0:
             continue
-        mask, at = None, address
+        mask, bound, at = None, None, address
         for _ in range(back):
             previous = next((analysis.instructions[at - size] for size in range(1, 7)
                              if at - size in analysis.instructions and
@@ -1032,13 +1033,20 @@ def table_variables(analysis, back=10):
                 mask = code_[2]
             elif code_[:2] in (b"\x81\xE3", b"\x81\xE6") and len(code_) == 4 and code_[3] == 0:
                 mask = code_[2]
+            elif code_[:2] in (b"\x83\xF8", b"\x83\xFB", b"\x83\xFE") and len(code_) == 3 and \
+                    0 < code_[2] <= 0x40 and analysis.instructions.get(at + 3) is not None and \
+                    analysis.instructions[at + 3].bytes[:1] == b"\x72":
+                # a bound instead: CMP BW, N; BC (else BRK 3, or the index held at N - 1): N entries (4000:9208)
+                mask = (1 << (code_[2] - 1).bit_length()) - 1
+                bound = code_[2]
             if mask is not None:
                 break
         if mask is None or mask & (mask + 1) or mask > 0x3F:
             continue
+        count, bound = (bound, None) if bound is not None else (mask + 1, None)
         table, cs = raw[3] | raw[4] << 8, instruction.cs
         TASK_VARIABLES.setdefault((cs, code[1]), set()).update(
-            word_at(analysis, cs, table + 2 * index) for index in range(mask + 1))
+            word_at(analysis, cs, table + 2 * index) for index in range(count))
     # the variable as its own table's index: MOV IX, TABLE (BE t, one or more, a few instructions before), ADD IX,
     # [D]; MOV AW, PS:[IX] (within three instructions); MOV [D], AW (03 36 d 00, 2E 8B 04, A3 d 00): the words from the first table to the
     # last's second (4000:C5B9's [92h], which 4000:A2B6 calls through in stage 4)

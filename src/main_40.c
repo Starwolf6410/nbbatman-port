@@ -2,11 +2,27 @@
  *    Name:        main_40.c
  *    Description: the main program's functions, part 40 (in the order of their addresses)
  *    Created:     18-12-2026
- *    Modified:    21-12-2026
+ *    Modified:    23-12-2026
  *
  *    Ninja Baseball Bat Man: the main program (the V33's) decompiled into C by tools/v33/decompile.py.
  */
 #include "game.h"
+
+void sub_598C6(void)
+{
+	v33_block(0x598C6);
+	unk_E31E7 = 0xFFFFu;
+	unk_E31E9 = 0xA00u;
+	unk_E31E5 = 0u;
+	unk_E31EF = 0u;
+	unk_E31F1 = 0u;
+	unk_E31F3 = 0u;
+	unk_E31F5 = 0u;
+	unk_E31F7 = 0u;
+	unk_E31F9 = 0u;
+	unk_E31FB = 0u;
+	unk_E31FD = 0u;
+}
 
 void sub_598FE(uint32_t *p_carry, uint32_t *p_parity, uint32_t *p_aux_carry, uint32_t *p_zero, uint32_t *p_negative, uint32_t *p_overflow)
 {
@@ -5033,53 +5049,5 @@ void sub_5B800(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 	*p_iy = iy;
 	*p_ds1 = ds1;
 	sub_5B817(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
-	*p_direction = direction;
-}
-
-void sub_5B817(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, uint16_t *p_bp, uint16_t *p_ix, uint16_t *p_iy, uint16_t *p_ds1, uint32_t *p_direction)
-{
-	uint16_t cw = (uint16_t)*p_cw;
-	uint16_t dw = (uint16_t)*p_dw;
-	uint16_t bp = (uint16_t)*p_bp;
-	uint16_t ix = (uint16_t)*p_ix;
-	uint32_t direction = *p_direction;
-	uint32_t carry = 0, parity = 0, aux_carry = 0, zero = 0, negative = 0, overflow = 0;
-	uint16_t aw = 0, bw = 0, cw_2 = 0, ds1 = 0, dw_2 = 0, ignored16 = 0, ignored16_2 = 0, ix_2 = 0, iy = 0;
-
-	v33_block(0x5B817);
-	if ((v33_read8((((uint32_t)v33_read16(((ds0 << 4) + 0x70u) & 0xFFFFFu) << 4) + 0xA2u) & 0xFFFFFu) & 2u) != 0u)
-	{
-		v33_block(0x5B823);
-		*p_aw = aw;
-		*p_cw = cw;
-		*p_dw = dw;
-		*p_bw = bw;
-		*p_bp = bp;
-		*p_ix = ix_2;
-		*p_iy = iy;
-		*p_ds1 = ds1;
-		sub_5B871(p_aw, p_cw, p_dw, p_bw, p_bp, p_ix, p_iy, p_ds1, &direction);
-		*p_direction = direction;
-		return;
-	}
-	v33_block(0x5B826);
-	sub_5B9A9(&aw, &cw_2, &dw_2, &ignored16, &bp, &ix, &ignored16_2, &direction);
-	v33_block(0x5B829);
-	sub_039C3(&aw, &cw_2, &dw_2, &bw, &bp, &ix, &iy, &ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow, &direction);
-	v33_block(0x5B82E);
-	if ((carry ^ 1u) == 0u)
-	{
-		v33_block(0x5B830);
-		v33_write16(ds0 << 4, 0xB7ABu);
-	}
-	v33_block(0x5B836);
-	*p_aw = aw;
-	*p_cw = cw_2;
-	*p_dw = dw_2;
-	*p_bw = bw;
-	*p_bp = bp;
-	*p_ix = ix;
-	*p_iy = iy;
-	*p_ds1 = ds1;
 	*p_direction = direction;
 }

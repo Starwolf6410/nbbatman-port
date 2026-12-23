@@ -2,11 +2,38 @@
  *    Name:        main_44.c
  *    Description: the main program's functions, part 44 (in the order of their addresses)
  *    Created:     18-12-2026
- *    Modified:    21-12-2026
+ *    Modified:    23-12-2026
  *
  *    Ninja Baseball Bat Man: the main program (the V33's) decompiled into C by tools/v33/decompile.py.
  */
 #include "game.h"
+
+void sub_66376(uint32_t direction, uint16_t *p_aw, uint16_t *p_bp, uint16_t *p_ix, uint16_t *p_ds1)
+{
+	uint16_t bp = (uint16_t)*p_bp;
+	uint16_t ix = (uint16_t)*p_ix;
+	uint16_t ds1 = (uint16_t)*p_ds1;
+	uint32_t carry = 0, parity = 0, aux_carry = 0, zero = 0, negative = 0, overflow = 0;
+	uint16_t aw = 0, bp_2 = 0, ds1_2 = 0;
+
+	v33_block(0x66376);
+	aw = v33_read16(((ds0 << 4) + 0x92u) & 0xFFFFFu);
+	carry = unk_E2556 < aw;
+	if (carry)
+	{
+		v33_block(0x66395);
+		*p_aw = aw;
+		return;
+	}
+	v33_block(0x66380);
+	AS8(unk_E1D3C) = 0u;
+	v33_write8((((uint32_t)v33_read16(((ds0 << 4) + 8u) & 0xFFFFFu) << 4) + 0x46u) & 0xFFFFFu, 1u);
+	*p_aw = aw;
+	*p_bp = bp_2;
+	*p_ix = ix;
+	*p_ds1 = ds1_2;
+	sub_027CE(direction, p_aw, p_bp, p_ix, p_ds1, &carry, &parity, &aux_carry, &zero, &negative, &overflow);
+}
 
 void sub_66396(uint32_t direction, uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bp, uint16_t *p_ix, uint16_t *p_iy, uint16_t *p_ds1)
 {

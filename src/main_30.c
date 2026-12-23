@@ -2,7 +2,7 @@
  *    Name:        main_30.c
  *    Description: the main program's functions, part 30 (in the order of their addresses)
  *    Created:     18-12-2026
- *    Modified:    21-12-2026
+ *    Modified:    23-12-2026
  *
  *    Ninja Baseball Bat Man: the main program (the V33's) decompiled into C by tools/v33/decompile.py.
  */
@@ -486541,6 +486541,9 @@ void sub_46739(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 	case 0x9285u:
 		sub_49285(&cw, &dw, &bw, &bp, &ix, &ds1);
 		break;
+	case 0x92CDu:
+		sub_492CD(&cw, &dw, &bw, &bp, &ix, &ds1);
+		break;
 	case 0x92FAu:
 		sub_492FA(&cw, &dw, &bw, &bp, &ix, &ds1);
 		break;
@@ -486641,6 +486644,12 @@ void sub_46798(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 		break;
 	case 0x926Au:
 		sub_4926A(&cw, &dw, &bw, &bp, &ix, &ds1);
+		break;
+	case 0x9285u:
+		sub_49285(&cw, &dw, &bw, &bp, &ix, &ds1);
+		break;
+	case 0x92CDu:
+		sub_492CD(&cw, &dw, &bw, &bp, &ix, &ds1);
 		break;
 	case 0x92FAu:
 		sub_492FA(&cw, &dw, &bw, &bp, &ix, &ds1);
@@ -486847,6 +486856,9 @@ void sub_467F1(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 	case 0x9285u:
 		sub_49285(&cw, &dw_2, &bw, &bp, &ix, &ds1);
 		break;
+	case 0x92CDu:
+		sub_492CD(&cw, &dw_2, &bw, &bp, &ix, &ds1);
+		break;
 	case 0x92FAu:
 		sub_492FA(&cw, &dw_2, &bw, &bp, &ix, &ds1);
 		break;
@@ -486948,6 +486960,9 @@ void sub_468A3(uint16_t *p_aw, uint16_t *p_cw, uint16_t *p_dw, uint16_t *p_bw, u
 		break;
 	case 0x9285u:
 		sub_49285(&cw, &dw_2, &bw, &bp, &ix, &ds1);
+		break;
+	case 0x92CDu:
+		sub_492CD(&cw, &dw_2, &bw, &bp, &ix, &ds1);
 		break;
 	case 0x92FAu:
 		sub_492FA(&cw, &dw_2, &bw, &bp, &ix, &ds1);

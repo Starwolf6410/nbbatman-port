@@ -63,7 +63,8 @@ the game.
      resume points handed in registers to a near routine that stores them into other tasks' [0] (MOV ES:[0], AW
      ...): the immediates its callers load into those registers (4000:8EEB, the stage 3 boss's parts);
      a task variable loaded from a table of near pointers (MOV AW, PS:[BW+TABLE]; MOV [D], AW) after an AND
-     that says how many entries it has (2000:CC54's four into [94h], called at 2000:CECD, D00C, D568, D72E), or
+     that says how many entries it has, or a bound (CMP BW, 4; BC) in its place (2000:CC54's four into [94h], called
+     at 2000:CECD, D00C, D568, D72E; 4000:9208's into [0A8h], the stage 3 boss's), or
      into a new task's variable (MOV ES:[D], AW: 4000:8577's into [92h]), or a variable that indexes its own
      tables (MOV IX, TABLE; ADD IX, [D]; MOV AW, PS:[IX]; MOV [D], AW: 4000:C5B9's [92h], called at 4000:A2B6 in
      stage 4);
@@ -81,7 +82,7 @@ the game.
    the reference (`m92ref --poke F ADDR BYTE`, `--keep F ADDR BYTE`) started at each of the seven, two 80,000-frame
    random games each, with the stage poked into 0xE2546 as the game starts it (frame 1996) and player 1's health
    (0xE41A4, 0xE41BA) and lives (0xE4222) held; between them they cleared every stage and reached the ending.
-   With their traces too the analysis finds 69,671 instructions and all 64,834 the game ran, and the same 14 starts
+   With their traces too the analysis finds 69,687 instructions and all 64,834 the game ran, and the same 14 starts
    on the C board all run their 80,000 frames; 177 random
    games on the C board (30,000 frames, the last ten 60,000) found what the rules above now cover, and the
    9 run on the last build (seed 47 and six of 60,000 frames among them) run to the end. The seven near calls through 4000's [92h] (4000:A14D-AB43) that had no target are the stage 3 boss's,
