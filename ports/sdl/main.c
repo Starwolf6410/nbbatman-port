@@ -14,8 +14,9 @@
  *
  * The picture (MENU > PICTURE, kept between runs): FULL SCREEN, the board's 320x240 stretched edge to edge, under
  * the notch or the Dynamic Island too; 4:3, the board's shape as tall as the screen, the controls beside it; WIDE,
- * as tall as the screen and as wide as its shape asks up to 512 pixels, the playfields' columns beyond the board's
- * screen drawn at the sides (m92_video_set_margin), which the game never showed and may leave untidy. The controls
+ * as tall as the screen and as wide as its shape asks up to 512 pixels: the board's 320 columns in the middle, the
+ * sides a dimmed blur of the picture's edges (update_edges; the playfields beyond the board's screen, which the game
+ * never tidies, are not shown). The controls
  * stay in the safe area.
  *
  * Service mode (MENU > SERVICE MODE) is the board's DIP switch, which the game reads as it starts: the board
@@ -49,6 +50,9 @@
 #define GAME_HEIGHT 240
 #define GAME_WIDTH 320
 #define WIDE_MAX 512
+#define EDGE_W 4          /* each side's blocks across: 16 of the game's columns each */
+#define EDGE_H 15         /* and down: 16 lines each */
+#define EDGE_DIM 0.45f
 /* the board's frame: 424 x 262 pixels at 6666666 a second */
 #define FRAME_NS ((uint64_t)SDL_NS_PER_SECOND * 424 * 262 / 6666666)
 #define AUDIO_RATE 48000
@@ -58,6 +62,9 @@ struct app {
 	SDL_Renderer *renderer;
 	SDL_Texture *picture;
 	int picture_w;
+	/* WIDE's sides: each side's edge of the game's picture, averaged into blocks (EDGE_W x EDGE_H, the left side's
+	   in the left half, mirrored), drawn stretched with smooth scaling and dimmed */
+	SDL_Texture *edges;
 	struct touch touch;
 	struct m92_controls controls;
 	struct m92_coins coins;
@@ -242,11 +249,37 @@ static void layout(struct app *app)
 		/* PIXELART: the pixels' edges smooth, their insides sharp, at any scale (FULL SCREEN's are not square) */
 		SDL_SetTextureScaleMode(app->picture, SDL_SCALEMODE_PIXELART);
 	}
-#ifdef NBBATMAN_GAME
-	if (app->board)
-		m92_video_set_margin(&app->board->video, (app->picture_w - GAME_WIDTH) / 2);
-#endif
+	if (!app->edges) {
+		app->edges = SDL_CreateTexture(app->renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING,
+		                               2 * EDGE_W, EDGE_H);
+		SDL_SetTextureScaleMode(app->edges, SDL_SCALEMODE_LINEAR);
+		SDL_SetTextureColorMod(app->edges, (Uint8)(255 * EDGE_DIM), (Uint8)(255 * EDGE_DIM), (Uint8)(255 * EDGE_DIM));
+	}
 }
+
+#ifdef NBBATMAN_GAME
+/* WIDE's sides from the game's picture: the 16 x 16 blocks along its left and right edges, averaged, each side's
+   mirrored outward (the column at the edge next to it) */
+static void update_edges(struct app *app, const uint32_t *frame)
+{
+	uint32_t blocks[EDGE_H][2 * EDGE_W];
+	for (int by = 0; by < EDGE_H; by++)
+		for (int bx = 0; bx < 2 * EDGE_W; bx++) {
+			/* the left half: block EDGE_W - 1 - bx from the left edge; the right half: from the right edge */
+			int column = bx < EDGE_W ? (EDGE_W - 1 - bx) * 16 : GAME_WIDTH - 16 - (bx - EDGE_W) * 16;
+			uint32_t red = 0, green = 0, blue = 0;
+			for (int y = by * 16; y < by * 16 + 16; y++)
+				for (int x = column; x < column + 16; x++) {
+					uint32_t pixel = frame[y * GAME_WIDTH + x];
+					red += pixel >> 16 & 0xFF;
+					green += pixel >> 8 & 0xFF;
+					blue += pixel & 0xFF;
+				}
+			blocks[by][bx] = 0xFF000000u | (red / 256) << 16 | (green / 256) << 8 | blue / 256;
+		}
+	SDL_UpdateTexture(app->edges, NULL, blocks, (int)sizeof(blocks[0]));
+}
+#endif
 
 /* the lives a credit gives, on the DIP switch SW1:1-2 */
 static void set_lives(struct app *app, int lives)
@@ -493,12 +526,11 @@ static void draw_picture(struct app *app)
 	SDL_Renderer *r = app->renderer;
 #ifdef NBBATMAN_GAME
 	if (app->board) {
-		void *pixels;
-		int pitch;
-		if (SDL_LockTexture(app->picture, NULL, &pixels, &pitch)) {
-			m92_board_picture(app->board, pixels, (size_t)pitch / 4);
-			SDL_UnlockTexture(app->picture);
-		}
+		static uint32_t frame[GAME_WIDTH * GAME_HEIGHT];
+		m92_board_picture(app->board, frame, GAME_WIDTH);
+		SDL_UpdateTexture(app->picture, &(SDL_Rect){0, 0, GAME_WIDTH, GAME_HEIGHT}, frame, GAME_WIDTH * 4);
+		if (app->picture_w > GAME_WIDTH)
+			update_edges(app, frame);
 		return;
 	}
 #endif
@@ -582,6 +614,20 @@ static void draw(struct app *app)
 	}
 	SDL_FRect source = {0, 0, (float)app->picture_w, GAME_HEIGHT};
 	SDL_FRect destination = {((float)w - dw) / 2, ((float)h - dh) / 2, dw, dh};
+#ifdef NBBATMAN_GAME
+	if (app->board && app->picture_w > GAME_WIDTH) {
+		/* WIDE: the game's 320 columns in the middle, and the sides blurred from its edges (update_edges) */
+		float game_w = dw * GAME_WIDTH / (float)app->picture_w, side = (dw - game_w) / 2;
+		/* the blocks' centres at the sides' outer and inner edges, so the smooth scaling runs right to the picture */
+		SDL_FRect half = {0.5f, 0.5f, EDGE_W - 1.0f, EDGE_H - 1.0f};
+		SDL_RenderTexture(r, app->edges, &half, &(SDL_FRect){destination.x, destination.y, side, dh});
+		half.x = EDGE_W + 0.5f;
+		SDL_RenderTexture(r, app->edges, &half, &(SDL_FRect){destination.x + side + game_w, destination.y, side, dh});
+		source.w = GAME_WIDTH;
+		destination.x += side;
+		destination.w = game_w;
+	}
+#endif
 	SDL_RenderTexture(r, app->picture, &source, &destination);
 #ifdef NBBATMAN_GAME
 	if (app->stopped[0][0]) {
@@ -817,5 +863,7 @@ void SDL_AppQuit(void *state, SDL_AppResult result)
 #endif
 	if (app->picture)
 		SDL_DestroyTexture(app->picture);
+	if (app->edges)
+		SDL_DestroyTexture(app->edges);
 	SDL_free(app);
 }

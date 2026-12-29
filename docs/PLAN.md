@@ -205,10 +205,10 @@ the game.
      and RESET restart the board (free and init: `board_run --restart` gives the fresh run's hashes on every
      frame). CMake builds the decompiled C in from `src` and `src/timing`
      (`NBBATMAN_SOURCE`, `NBBATMAN_GENERATED`), the app without it otherwise
-   - the picture's shape: FULL SCREEN (stretched, the default), 4:3, WIDE (`m92_video_set_margin`: the playfields
-     and the sprites drawn up to 96 pixels beyond each side, as the board would draw them on a wider screen; the
-     board's own 320 columns are unchanged, MAME's pictures as before). WIDE is not the default: the boot, the
-     title and the cut scenes leave tiles in the columns the game never shows
+   - the picture's shape: FULL SCREEN (stretched, the default), 4:3, WIDE (the board's 320 columns in the middle,
+     the sides a dimmed blur of the picture's 16 x 16 blocks along its edges, mirrored). The playfields beyond the
+     board's screen (`m92_video_set_margin`, `board_run --margin`) are not shown: the boot, the title, the cut
+     scenes and the stages leave stale tiles and gaps in the columns the game never shows
    - the decompiled C is the repository's (`src/`, as outrunners-port keeps its own): no byte of the ROM in it (the
      commit's check); GitHub Actions builds the app on Linux and the unsigned `BatMan.ipa` on macOS, and a tag v*
      makes a release of it

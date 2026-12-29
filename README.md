@@ -30,8 +30,8 @@ A release is made by GitHub Actions: on the repository's page, **Actions > build
 
 - Landscape, full screen edge to edge: the picture fills the screen, under the notch or Dynamic Island, with no
   black bars. MENU > PICTURE chooses: FULL SCREEN (the game's 320x240 stretched to the screen), 4:3 (the game's
-  shape, as tall as the screen, the controls beside it) or WIDE (as tall as the screen, more of the playfields at
-  the sides; the game never meant them to be seen, and they can look untidy).
+  shape, as tall as the screen, the controls beside it) or WIDE (edge to edge, the game's shape in the middle and
+  the sides a dimmed blur of the picture's edges).
 - Touch controls: a stick under the left thumb, ATTACK, JUMP and SPECIAL (both) on the right, START, and **COIN**.
 - **MENU**: the operator's switches: SERVICE MODE (the board's service switch: the game's own service mode, its
   settings and tests), the TEST switch, SERVICE COIN, PICTURE, LIVES (the lives a credit gives, 1 to 4: the

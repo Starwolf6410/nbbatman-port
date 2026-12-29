@@ -86,7 +86,7 @@ struct touch_output {
 enum touch_picture {
 	PICTURE_FULL,    /* the board's 4:3 picture stretched to the whole screen, edge to edge */
 	PICTURE_4_3,     /* the board's picture at its shape, as tall as the screen (the controls beside it) */
-	PICTURE_WIDE,    /* edge to edge with more of the playfields at the sides (where the game draws unseen) */
+	PICTURE_WIDE,    /* edge to edge: the board's shape in the middle, the sides blurred from its edges */
 	PICTURES
 };
 
