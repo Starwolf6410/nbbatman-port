@@ -30,7 +30,7 @@
  *
  * Options (computers): --rom PATH, --fullscreen, --screenshot FILE (the picture after --frames N frames, then quit;
  * the frames as fast as they run), --coin N and --start N (a coin, the start button at frame N), --menu (opens the
- * operator's menu), --picture full|4:3|wide.
+ * operator's menu), --move (opens MOVE CONTROLS), --picture full|4:3|wide.
  */
 #define SDL_MAIN_USE_CALLBACKS 1
 #include <SDL3/SDL.h>
@@ -79,9 +79,12 @@ struct app {
 	bool gamepad_used;
 	const char *screenshot;
 	uint64_t screenshot_frame;
-	bool open_menu;
+	bool open_menu, open_move;
 	int restarts;
 	enum touch_picture picture_mode;
+	/* the controls' settings as read from settings.txt, given to the touch controls once they are laid out */
+	int opacity;
+	float offsets[TOUCH_CONTROLS][2];
 	int lives;    /* 1 to 4 */
 	uint64_t coin_at, start_at;
 #ifdef NBBATMAN_GAME
@@ -290,7 +293,9 @@ static void set_lives(struct app *app, int lives)
 	app->touch.lives = app->lives;
 }
 
-/* the picture's shape and the lives, kept between runs (the app's preferences folder) */
+/* the picture's shape, the lives and the controls' places and opacity, kept between runs (the app's preferences
+   folder): a line each, "picture N", "lives N", "opacity N", "control N X Y" (X, Y: the offset in 1/10000ths of
+   the screen) */
 static char *settings_path(void)
 {
 	char *folder = SDL_GetPrefPath("nbbatman-port", "BatMan");
@@ -308,12 +313,26 @@ static void load_settings(struct app *app)
 	size_t size = 0;
 	char *text = path ? SDL_LoadFile(path, &size) : NULL;
 	if (text) {
-		int value = 0, lives = 0;
-		int read = SDL_sscanf(text, "picture %d lives %d", &value, &lives);
-		if (read >= 1 && value >= 0 && value < PICTURES)
-			app->picture_mode = (enum touch_picture)value;
-		if (read == 2)
-			app->lives = lives;
+		for (char *line = text; line && *line; ) {
+			char *end = SDL_strchr(line, '\n');
+			if (end)
+				*end = 0;
+			int value = 0, control = 0, x = 0, y = 0;
+			if (SDL_sscanf(line, "picture %d", &value) == 1 && value >= 0 && value < PICTURES)
+				app->picture_mode = (enum touch_picture)value;
+			else if (SDL_sscanf(line, "lives %d", &value) == 1)
+				app->lives = value;
+			else if (SDL_sscanf(line, "opacity %d", &value) == 1) {
+				for (int n = 0; n < TOUCH_OPACITIES; n++)
+					if (touch_opacities[n] == value)
+						app->opacity = value;
+			} else if (SDL_sscanf(line, "control %d %d %d", &control, &x, &y) == 3 && control >= 0 &&
+			           control < TOUCH_CONTROLS) {
+				app->offsets[control][0] = (float)x / 10000.0f;
+				app->offsets[control][1] = (float)y / 10000.0f;
+			}
+			line = end ? end + 1 : NULL;
+		}
 		SDL_free(text);
 	}
 	SDL_free(path);
@@ -322,8 +341,13 @@ static void load_settings(struct app *app)
 static void save_settings(const struct app *app)
 {
 	char *path = settings_path();
-	char text[48];
-	int length = SDL_snprintf(text, sizeof(text), "picture %d\nlives %d\n", (int)app->picture_mode, app->lives);
+	char text[64 + TOUCH_CONTROLS * 40];
+	int length = SDL_snprintf(text, sizeof(text), "picture %d\nlives %d\nopacity %d\n", (int)app->picture_mode,
+	                          app->lives, app->touch.opacity);
+	for (int control = 0; control < TOUCH_CONTROLS; control++)
+		length += SDL_snprintf(text + length, sizeof(text) - (size_t)length, "control %d %d %d\n", control,
+		                       (int)SDL_lroundf(app->touch.offsets[control][0] * 10000.0f),
+		                       (int)SDL_lroundf(app->touch.offsets[control][1] * 10000.0f));
 	if (path && !SDL_SaveFile(path, text, (size_t)length))
 		SDL_Log("settings: %s", SDL_GetError());
 	SDL_free(path);
@@ -461,6 +485,8 @@ static void frame(struct app *app)
 		save_settings(app);
 		restart_board(app);
 	}
+	if (touch.controls_changed)
+		save_settings(app);
 	if (app->coin_at && app->frames == app->coin_at)
 		m92_coin_insert(&app->coins, 0);
 	for (int n = 0; n < touch.coins; n++)
@@ -683,6 +709,7 @@ SDL_AppResult SDL_AppInit(void **state, int argc, char **argv)
 		else if (!strcmp(argv[n], "--screenshot") && n + 1 < argc) app->screenshot = argv[++n];
 		else if (!strcmp(argv[n], "--frames") && n + 1 < argc) app->screenshot_frame = SDL_strtoull(argv[++n], NULL, 0);
 		else if (!strcmp(argv[n], "--menu")) app->open_menu = true;
+		else if (!strcmp(argv[n], "--move")) app->open_move = true;
 		else if (!strcmp(argv[n], "--coin") && n + 1 < argc) app->coin_at = SDL_strtoull(argv[++n], NULL, 0);
 		else if (!strcmp(argv[n], "--start") && n + 1 < argc) app->start_at = SDL_strtoull(argv[++n], NULL, 0);
 		else if (!strcmp(argv[n], "--picture") && n + 1 < argc) picture = argv[++n];
@@ -717,6 +744,9 @@ SDL_AppResult SDL_AppInit(void **state, int argc, char **argv)
 		app->picture_mode = !strcmp(picture, "wide") ? PICTURE_WIDE : !strcmp(picture, "4:3") ? PICTURE_4_3 : PICTURE_FULL;
 	layout(app);
 	app->touch.picture = app->picture_mode;    /* after touch_init, which layout's first call makes */
+	app->touch.opacity = app->opacity ? app->opacity : 100;
+	SDL_memcpy(app->touch.offsets, app->offsets, sizeof(app->offsets));
+	touch_place(&app->touch);
 	set_lives(app, app->lives);
 	find_rom(app, rom);
 #ifdef NBBATMAN_GAME
@@ -733,6 +763,8 @@ SDL_AppResult SDL_AppInit(void **state, int argc, char **argv)
 #endif
 	if (app->open_menu)
 		app->touch.menu_open = true;
+	if (app->open_move)
+		app->touch.moving = true;
 	app->next_frame = SDL_GetTicksNS();
 	return SDL_APP_CONTINUE;
 }
@@ -788,8 +820,13 @@ SDL_AppResult SDL_AppEvent(void *state, SDL_Event *event)
 			m92_coin_insert(&app->coins, 0);
 		if (event->key.scancode == SDL_SCANCODE_9 && !event->key.repeat)
 			m92_service_coin_insert(&app->coins);
-		if (event->key.scancode == SDL_SCANCODE_ESCAPE && !event->key.repeat)
-			app->touch.menu_open = !app->touch.menu_open;
+		if (event->key.scancode == SDL_SCANCODE_ESCAPE && !event->key.repeat) {
+			if (app->touch.moving) {
+				app->touch.moving = false;    /* MOVE CONTROLS done */
+				save_settings(app);
+			} else
+				app->touch.menu_open = !app->touch.menu_open;
+		}
 		break;
 	case SDL_EVENT_KEY_UP:
 		if (event->key.scancode < SDL_SCANCODE_COUNT)
@@ -811,8 +848,13 @@ SDL_AppResult SDL_AppEvent(void *state, SDL_Event *event)
 		app->touch.visible = false;
 		if (event->gbutton.button == SDL_GAMEPAD_BUTTON_BACK)
 			m92_coin_insert(&app->coins, 0);
-		if (event->gbutton.button == SDL_GAMEPAD_BUTTON_GUIDE)
-			app->touch.menu_open = !app->touch.menu_open;
+		if (event->gbutton.button == SDL_GAMEPAD_BUTTON_GUIDE) {
+			if (app->touch.moving) {
+				app->touch.moving = false;
+				save_settings(app);
+			} else
+				app->touch.menu_open = !app->touch.menu_open;
+		}
 		break;
 	default:
 		break;
@@ -825,7 +867,7 @@ SDL_AppResult SDL_AppIterate(void *state)
 	struct app *app = state;
 	if (app->screenshot) {
 		/* the frames as fast as they run, the picture after the last */
-		while (app->frames < app->screenshot_frame && !app->touch.menu_open)
+		while (app->frames < app->screenshot_frame && !app->touch.menu_open && !app->touch.moving)
 			frame(app);
 		frame(app);
 		draw(app);

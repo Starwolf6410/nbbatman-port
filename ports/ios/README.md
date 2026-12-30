@@ -19,9 +19,8 @@ shapes, and the app keeps the choice:
 
 - **FULL SCREEN** (the first time): the board's 320x240 stretched to the whole screen, no black bars;
 - **4:3**: the board's shape, as tall as the screen, black at the sides, where the controls sit;
-- **WIDE**: as tall as the screen and as wide as its shape asks (up to 512 pixels, the board's whole line): the
-  playfields' columns beyond the board's screen are drawn at the sides. The game never showed them, so some
-  screens (the boot, the title, the cut scenes) show leftover tiles there.
+- **WIDE**: as tall as the screen and edge to edge: the board's 320x240 at its shape in the middle, the sides a
+  dimmed blur of the picture's left and right edges.
 
 The controls stay inside the safe area. The home indicator is hidden and its swipe asked twice, so a thumb on the
 stick does not leave the game.
@@ -41,6 +40,9 @@ stick does not leave the game.
 | &nbsp;&nbsp;TEST SWITCH | the test switch, held while you touch it (the service mode's own pages) |
 | &nbsp;&nbsp;SERVICE COIN | a credit without the coin counter |
 | &nbsp;&nbsp;PICTURE | the picture's shape: FULL SCREEN, 4:3, WIDE |
+| &nbsp;&nbsp;LIVES | the lives a credit gives, 1 to 4 (the board's DIP switch SW1:1-2; the board restarts) |
+| &nbsp;&nbsp;MOVE CONTROLS | the game pauses and each control (the stick too) can be dragged; DEFAULT puts them back, DONE keeps them |
+| &nbsp;&nbsp;OPACITY | the controls' opacity: 25%, 50%, 75%, 100%, 150%, 200% |
 | &nbsp;&nbsp;RESET GAME | restarts the board |
 | &nbsp;&nbsp;RESUME | back to the game (or touch outside the menu) |
 
@@ -61,11 +63,13 @@ Any name is fine, and a frontend's archive with `roms/nbbatman.zip` inside works
 `.zip` in its folder and finds the set's 15 files by their CRC32, when it starts and each time it comes back to the
 foreground until the game runs. The sound plays through the device's speaker or headphones (48 kHz).
 
+The picture's shape, the lives and the controls' places and opacity are kept between runs (`settings.txt` in the
+app's preferences folder; a control's place as its offset from its default, in fractions of the screen).
+
 ## Installing
 
-Sideload `BatMan.ipa` (unsigned: your tool signs it) with AltStore, SideStore or Sideloadly. With a free Apple ID
-the app runs for 7 days and must be re-signed; a paid developer account lifts that. The device needs Developer Mode
-on (Settings > Privacy & Security > Developer Mode).
+Sideload `BatMan.ipa` (unsigned: your tool signs it) with SideStore, AltStore or Sideloadly: the
+[installation guide](../../docs/INSTALL.md) goes through it step by step, with the ROM set and troubleshooting.
 
 ## Building
 
@@ -88,12 +92,11 @@ cmake --build build/ios-simulator --config Release --target nbbatman_ios_app -- 
 
 `-DNBBATMAN_IOS_TEAM=<team ID>` signs it with your development team instead (a Mac building for its own iPhone).
 
-## Not tried yet
+## Tested
 
-The app is built on GitHub's macOS machines but has not yet been run on an iPhone or the Simulator: the same code
-(`ports/sdl`) is built and run with the game on Linux (SDL's offscreen driver), the controls' logic checked by
-`tests/test_controls.c`, and the board with both programs run for arm64 (in qemu) with the same results as on
-x86_64.
+The app has been played through on an iPhone, start to ending. The same code (`ports/sdl`) is built and run with
+the game on Linux (SDL's offscreen driver) for the checks, and the controls' logic is checked by
+`tests/test_controls.c`.
 
 | File | |
 |---|---|

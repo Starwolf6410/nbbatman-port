@@ -210,6 +210,70 @@ static void test_touches(void)
 	CHECK(!touch_poll(&touch).toggle_service_mode);
 }
 
+static void test_moving(void)
+{
+	struct touch touch;
+	struct touch_rect safe = {177, 0, 2556 - 354, 1116};
+	touch_init(&touch, 2556, 1179, safe);
+	struct touch_layout *layout = &touch.layout;
+	CHECK(touch.opacity == 100);
+
+	/* MENU > MOVE CONTROLS: the menu closes, the game stays paused */
+	touch.menu_open = true;
+	struct touch_rect item = layout->menu_items[MENU_MOVE];
+	touch_down(&touch, 1, item.x + item.w / 2, item.y + item.h / 2);
+	touch_up(&touch, 1);
+	CHECK(!touch.menu_open && touch.moving);
+	CHECK(touch_poll(&touch).menu_open);
+
+	/* ATTACK dragged 300 pixels left and 100 up: a touch there is ATTACK's; no game input while moving */
+	struct touch_circle attack = layout->buttons[TOUCH_ATTACK];
+	touch_down(&touch, 2, attack.x + 10, attack.y);
+	touch_move(&touch, 2, attack.x + 10 - 300, attack.y - 100);
+	CHECK(touch_poll(&touch).player == 0);
+	touch_up(&touch, 2);
+	CHECK(layout->buttons[TOUCH_ATTACK].x == attack.x - 300 && layout->buttons[TOUCH_ATTACK].y == attack.y - 100);
+	/* the stick dragged far past the left edge stays inside the safe area */
+	struct touch_circle stick = layout->stick;
+	touch_down(&touch, 3, stick.x, stick.y);
+	touch_move(&touch, 3, stick.x - 2000, stick.y);
+	touch_up(&touch, 3);
+	CHECK(layout->stick.x == safe.x + layout->stick.r);
+	/* DONE: the game's controls again, at their new places, and the settings to keep */
+	struct touch_rect done = layout->move_done;
+	touch_down(&touch, 4, done.x + done.w / 2, done.y + done.h / 2);
+	touch_up(&touch, 4);
+	CHECK(!touch.moving);
+	struct touch_output output = touch_poll(&touch);
+	CHECK(output.controls_changed && !output.menu_open);
+	touch_down(&touch, 5, attack.x - 300, attack.y - 100);
+	CHECK(touch_poll(&touch).player == M92_ATTACK);
+	touch_up(&touch, 5);
+
+	/* the places follow a new screen size (the offsets kept), and DEFAULT puts them back */
+	touch_resize(&touch, 2732, 2048, (struct touch_rect){0, 0, 2732, 2008});
+	CHECK(layout->buttons[TOUCH_ATTACK].x < layout->home_buttons[TOUCH_ATTACK].x);
+	touch.moving = true;
+	struct touch_rect reset = layout->move_reset;
+	touch_down(&touch, 6, reset.x + reset.w / 2, reset.y + reset.h / 2);
+	touch_up(&touch, 6);
+	CHECK(layout->buttons[TOUCH_ATTACK].x == layout->home_buttons[TOUCH_ATTACK].x);
+	CHECK(layout->stick.x == layout->home_stick.x);
+	touch.moving = false;
+
+	/* MENU > OPACITY: 100, 150, 200, then 25 */
+	touch.menu_open = true;
+	item = layout->menu_items[MENU_OPACITY];
+	int seen[3];
+	for (int n = 0; n < 3; n++) {
+		touch_down(&touch, 7, item.x + item.w / 2, item.y + item.h / 2);
+		touch_up(&touch, 7);
+		seen[n] = touch.opacity;
+	}
+	CHECK(seen[0] == 150 && seen[1] == 200 && seen[2] == 25);
+	CHECK(touch_poll(&touch).controls_changed);
+}
+
 int main(void)
 {
 	test_ports_idle();
@@ -219,6 +283,7 @@ int main(void)
 	test_stick_bits();
 	test_layout();
 	test_touches();
+	test_moving();
 	if (failures) {
 		printf("%d checks failed\n", failures);
 		return EXIT_FAILURE;
