@@ -1,0 +1,33 @@
+name: The game stopped
+description: The game showed "THE GAME STOPPED AT ..." with an address.
+title: "Game stopped at "
+labels: ["game stopped"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks! The address on the screen is what's needed to fix it. Please don't attach ROM files or links to them.
+  - type: input
+    id: address
+    attributes:
+      label: The address
+      description: The number after "THE GAME STOPPED AT", e.g. 49285.
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: Where were you?
+      description: The stage, the boss or the scene, and what you were doing just before (a special attack, a jump, grabbing an enemy...).
+    validations:
+      required: true
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot
+      description: Drop the screenshot of the message here.
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: The release you installed, e.g. v0.1.11.

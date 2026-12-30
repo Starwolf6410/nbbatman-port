@@ -1,194 +1,118 @@
-# Ninja Baseball Bat Man — port
+<p align="center">
+  <img src="ports/ios/Assets.xcassets/AppIcon.appiconset/icon_1024.png" width="160" alt="The app's icon: a baseball in a ninja's mask">
+</p>
 
-Irem's 1993 arcade game *Ninja Baseball Bat Man* as a native game for iPhone and iPad (and computers), built
-the way [outrunners-port](https://github.com/cheviman/outrunners-port) is: the game's programs decompiled into
-readable C with the shared [arcade-decomp](https://github.com/cheviman/arcade-decomp) core (`tools/core`), checked
-frame by frame against MAME, on a native runtime for the Irem M92 board.
+<h1 align="center">Ninja Baseball Bat Man for iPhone and iPad</h1>
 
-**This repository contains no game data.** It holds the game's programs as decompiled C (`src/`), as
-outrunners-port does, and no byte of the ROMs: you bring your own ROM set (MAME's `nbbatman`, World), and the game
-takes its graphics, its sound and its programs' data out of it on the device. The iOS app is the same for every
-player.
+<p align="center">
+  <b>Irem's 1993 arcade brawler, rebuilt as a native app. Bring your own ROM, no Mac needed.</b>
+</p>
 
-> **Status: the game runs.** Both programs decompiled to C, on the M92 board in C, with its picture, its sound and
-> the touch controls. GitHub's machines build the unsigned iOS app on every push. Names and types in the C are
-> still to come. See [docs/PLAN.md](docs/PLAN.md).
+<p align="center">
+  <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/Starwolf6410/nbbatman-port?label=download&color=f5c518" alt="Latest release"></a>
+  <a href="../../actions/workflows/build.yml"><img src="https://github.com/Starwolf6410/nbbatman-port/actions/workflows/build.yml/badge.svg" alt="Build"></a>
+  <img src="https://img.shields.io/badge/iOS%20%2F%20iPadOS-15%2B-blue" alt="iOS 15 or later">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-BSD--3--Clause-lightgrey" alt="BSD-3-Clause"></a>
+</p>
 
-## Installing on an iPhone or iPad (no Mac needed)
+<p align="center">
+  <a href="../../releases/latest"><b>Download</b></a> ·
+  <a href="docs/INSTALL.md"><b>Install guide</b></a> ·
+  <a href="docs/INSTALL.md#troubleshooting">Troubleshooting</a> ·
+  <a href="../../issues/new/choose">Report a problem</a>
+</p>
 
-1. Download `BatMan.ipa` from the [releases](../../releases) (or, between releases, the `batman-ios` artifact of
-   the latest [build](../../actions/workflows/build.yml) run).
-2. Install it with AltStore, SideStore or Sideloadly: they sign it with your Apple ID as they install it (with a
-   free Apple ID, again every 7 days). Developer Mode must be on (Settings > Privacy & Security).
-3. Open the app once: its folder appears in the Files app, **On My iPhone > Bat Man**. Put MAME's `nbbatman.zip`
-   there (any name; a frontend's archive with `roms/nbbatman.zip` inside works too) and go back to the app.
+---
 
-A release is made by GitHub Actions: on the repository's page, **Actions > build > Run workflow**, a version
-(`v0.2.0`) in its box; or a pushed tag `v*`. It builds the `.ipa` from `main` and publishes it.
+Grab your bat: Captain Jose, Twinbats Ryno, Beanball Roger and Stick Straw are back on your phone, from Seattle to
+the final showdown in New York, with touch controls made for it.
 
-## The iOS app ([ports/ios](ports/ios/README.md))
+This isn't an emulator. The game's own programs were **decompiled into C** and run on a recreation of Irem's M92
+arcade board. Every step was checked frame by frame against MAME, and the game has been played from start to ending
+on an iPhone.
 
-- Landscape, full screen edge to edge: the picture fills the screen, under the notch or Dynamic Island, with no
-  black bars. MENU > PICTURE chooses: FULL SCREEN (the game's 320x240 stretched to the screen), 4:3 (the game's
-  shape, as tall as the screen, the controls beside it) or WIDE (edge to edge, the game's shape in the middle and
-  the sides a dimmed blur of the picture's edges).
-- Touch controls: a stick under the left thumb, ATTACK, JUMP and SPECIAL (both) on the right, START, and **COIN**.
-- **MENU**: the operator's switches: SERVICE MODE (the board's service switch: the game's own service mode, its
-  settings and tests), the TEST switch, SERVICE COIN, PICTURE, LIVES (the lives a credit gives, 1 to 4: the
-  board's DIP switch, 2 as the arcade set it; kept between runs, and the game restarts), RESET.
-- Game controllers (MFi, Xbox, PlayStation, Switch Pro); the touch controls hide while one is used.
-- Your `nbbatman.zip` goes in the app's folder in the Files app (**On My iPhone > Bat Man**); the app reads the
-  graphics, the sound and the programs' data out of it each time it starts.
+## Features
 
-## The ROM set
+- 🎮 **The whole game, native.** All seven stages and the ending, full speed, with the arcade's music and sound.
+- 👆 **Touch controls you can arrange.** A floating stick, ATTACK, JUMP and SPECIAL. **Move any control** where
+  your thumbs want it and set the **opacity** from 25% to 200%.
+- 🕹️ **Game controllers.** MFi, Xbox, PlayStation and Switch Pro controllers work; the touch controls hide while
+  you use one.
+- 📺 **Three picture shapes.** FULL SCREEN (edge to edge), 4:3 (the arcade's shape) or WIDE (the arcade's shape
+  with soft blurred sides).
+- ❤️ **Arcade settings.** Choose 1 to 4 lives a credit, or open the game's own service mode and its tests, all from
+  the in-game MENU.
+- 💾 **Remembers your setup.** Picture, lives and controls are kept between runs.
+- 🔒 **No game data inside.** The app is the same for everyone; it reads the graphics, sound and game data from
+  your own ROM set, on your device.
 
-MAME's `nbbatman` set (Ninja Baseball Bat Man, World), checked file by file:
+## Quick start
 
-```bash
-python tools/verify_rom.py path/to/nbbatman.zip
-```
+1. **Download** `BatMan.ipa` from the [latest release](../../releases/latest).
+2. **Install** it with a sideloading tool such as AltStore, SideStore or Sideloadly. They sign it with your
+   Apple ID as they install it, so you don't need a Mac. See
+   [Sign and install the app](docs/INSTALL.md#2-sign-and-install-the-app).
+3. **Add your ROM.** Open the app once, then put your `nbbatman.zip` in **Files > On My iPhone > Bat Man** and go
+   back to the app. See [Bring your own ROM](docs/INSTALL.md#3-bring-your-own-rom).
 
-A folder holding the set's `.zip`, or a frontend's archive with `roms/nbbatman.zip` inside, works too.
+Insert a coin, press START, pick your player and play ball. ⚾
 
-## What is here
+The full **[installation guide](docs/INSTALL.md)** walks through each step, how to update, and what to do if
+something goes wrong.
 
-| Path | What it is |
+## Playing
+
+| Touch | What it does |
 |---|---|
-| `tools/core/` | arcade-decomp, the shared decompiler core (a submodule: `git submodule update --init`) |
-| `tools/nbbatman_rom.py` | the ROM set: its files by hash, the M92 board's regions, the V35's opcode decryption |
-| `tools/game_profile.py` | what the core needs to know of this game |
-| `tools/verify_rom.py` | checks a ROM set |
-| `tools/v33/` | the NEC V33 frontend (and the V35's): decoder and disassembler, checked against MAME's at every offset; the lift into the core's IR (`lift.py`) and its interpreter (`interpret.py`), checked against MAME's V33 and V35 cores instruction by instruction (`check_lift.py`, `--chip v35`); the translation scaffold (`translate.py`: the program as C an instruction at a time, into `build/generated/`, never committed); the decompiler's frontend (`function.py`: the program as functions of the core's IR blocks, the stack as the C keeps it, the block timing), the decompiler (`decompile.py`: the C, `--check` for the passes alone, `--chip v35` for the sound program) and its C writer (`v33_emit.py`) |
-| `tools/disassemble.py`, `symbols.txt` | the main program's static analysis from its vectors and its listing; what it cannot find alone |
-| `tools/disassemble_sound.py`, `sound_symbols.txt` | the sound program's (the V35's) static analysis; its dispatcher's tables |
-| `tools/traces_to_symbols.py` | the reference's traces (`m92ref --jumps`) into `symbols.txt`: the indirect jumps' and calls' targets |
-| `runtime/` | the M92 board's runtime in C: the board (`m92/board.h`: memory, ports, interrupt controller, latches, screen timing, DMA, the sound chips and the sound out) on MAME's scheduler (`m92/scheduler.h`), the YM2151 (ymfm, `third_party/ymfm`), the coroutines the programs run in (`coroutine.h`), its video (`m92/video.h`: the playfields, the sprites and their priorities, partial updates, as MAME draws them), its input ports (`m92/inputs.h`), the V33 the translated program runs on (`v33/cpu.h`: MAME's execute loop, interrupts and prefetch queue), the sound CPU the translated sound program runs on (`v35/cpu.h`: MAME's V35, its internal RAM and registers, its interrupt controller), the decompiled program's (`v33/program.h`: the bus, the interrupts, the blocks' time, the tasks' exit) and the decompiled sound program's (`v35/program.h`) |
-| `src/` | the game's two programs, decompiled to C (`tools/v33/decompile.py`): no byte of the ROM, which the app reads when it runs |
-| `ports/sdl/` | the app on SDL 3: the board's frames, picture and sound, the touch controls, the ROM set's check (`romcheck.c`) and its loading (`romload.c`, zlib) |
-| `ports/ios/` | the iOS app: its CMake, Info.plist, launch screen, icon (`tools/make_icon.py`) |
-| `tests/` | the controls' checks |
-| `reference/` | from MAME (BSD-3-Clause, reference tools only, never in the game): the NEC disassembler as an oracle, the V33 and V35 cores in `m92ref`, the board model the decompiled program will be checked against |
-| `tools/make_regions.py` | the board's regions from a ROM set into `build/regions/`, for `m92ref` |
+| Stick (left side) | Move. Touch anywhere on the left and the stick appears under your thumb. |
+| **ATTACK** / **JUMP** | Swing and jump. Slide your thumb from one to the other. |
+| **SPECIAL** | ATTACK and JUMP together: your character's special attack. |
+| **COIN** / **START** | Insert a credit and join the game. |
+| **MENU** | Pauses the game and opens the settings below. |
 
-## Building the game
+| MENU | |
+|---|---|
+| PICTURE | FULL SCREEN, 4:3 or WIDE |
+| LIVES | Lives a credit gives, 1 to 4 (the game restarts) |
+| MOVE CONTROLS | Drag any control where you want it; DEFAULT puts them all back, DONE saves |
+| OPACITY | How bold the controls are: 25% to 200% |
+| SERVICE MODE, TEST SWITCH, SERVICE COIN | The arcade operator's switches: the game's own settings and tests |
+| RESET GAME, RESUME | Start over, or back to the game |
 
-The game's C is in `src/` (the programs, `src/sound` the sound program's, `src/timing` their blocks' timing), and
-CMake builds it in with the board; no ROM set is needed to build, only to play.
+**On a controller:** the D-pad or left stick moves; the bottom face button attacks, the right one jumps and the left
+one is SPECIAL (A, B and X on an Xbox controller). Start is START, Back (View, Select) inserts a coin, and the Home
+button opens the menu.
 
-```bash
-cmake -S . -B build/sdl -DCMAKE_BUILD_TYPE=Release && cmake --build build/sdl
-ctest --test-dir build/sdl
-build/sdl/bin/BatMan --rom path/to/nbbatman.zip
-```
+## Something wrong?
 
-`src/` is the decompiler's (Python 3, the `tools/core` submodule), from the ROM set; to write it again:
+If the game ever shows **"THE GAME STOPPED AT …"**, it reached code the decompiled game doesn't have yet. Take a
+screenshot and [open a "Game stopped" issue](../../issues/new/choose): the address on the screen is enough to fix
+it. MENU > RESET GAME starts again.
 
-```bash
-git submodule update --init
-python tools/v33/decompile.py path/to/nbbatman.zip              # the main program: src, src/timing
-python tools/v33/decompile.py path/to/nbbatman.zip --chip v35   # the sound program: src/sound
-```
+For anything else (the app can't find the ROM, it won't install, it stops opening after a week), see
+[Troubleshooting](docs/INSTALL.md#troubleshooting).
 
-The iOS app: ports/ios/README.md. The app's options: `--fullscreen`, `--picture
-full|4:3|wide`, `--screenshot FILE --frames N` (the picture after N frames, run as fast as they go), `--coin N`,
-`--start N`, `--menu`.
+## How it's made
 
-Keyboard: arrows, Z attack, X jump, C special, Enter start, 5 coin, 9 service coin, F2 test, Escape the menu.
+The arcade board runs two processors: an NEC V33 for the game and an NEC V35 for the sound. Both programs were
+decompiled into readable C with the [arcade-decomp](https://github.com/cheviman/arcade-decomp) core, the way
+[outrunners-port](https://github.com/cheviman/outrunners-port) was made, and they run on a C model of the M92 board:
+its video, its YM2151 and sampled sound, its timers and interrupts.
 
-## Checks
+Each piece was checked against MAME as it was built: the disassembler at every byte, every instruction's
+translation, then the decompiled programs and the board's picture and sound frame by frame. Recorded runs through
+every stage made sure the game has all the code it needs. The C contains no byte of the ROM, and GitHub builds the
+app on every change.
 
-```bash
-git submodule update --init
-reference/build.sh                                    # build/oracle_v33, build/lift_oracle and build/m92ref
-python tools/v33/compare_with_mame.py path/to/nbbatman.zip
-python tools/v33/check_lift.py path/to/nbbatman.zip --states 200   # the lift against MAME's V33 core
-python tools/v33/check_lift.py --synthetic 200 --states 8         # every opcode, beyond the game's
-python tools/make_regions.py path/to/nbbatman.zip     # build/regions/, the game's bytes: never committed
-build/m92ref --frames 1200 --hashes build/ref.hash --coverage build/ref.cov --jumps build/ref.jumps --shot 1199 build/title.ppm
-```
-
-`m92ref`'s options are at the head of `reference/m92ref.cpp`. It matches MAME (current, the source of its cores)
-frame for frame; MAME's own hashes, to compare (the inputs as `NBB_COINS`, `NBB_STARTS`, `NBB_HOLDS` at the head of
-the script; the service mode with `-cfg_directory reference/mame_scripts/service`):
-
-```bash
-NBB_OUT=mame.hash NBB_FRAMES=1200 mame nbbatman -video none -sound none -nothrottle -autoboot_script reference/mame_scripts/hashes.lua
-python reference/compare_hashes.py build/ref.hash mame.hash
-```
-
-The translated program on the board in place of MAME's V33 core, frame by frame against the reference (and MAME):
-
-```bash
-python tools/v33/translate.py path/to/nbbatman.zip    # build/generated/v33_program.c: the game's code, never committed
-reference/build.sh                                    # now builds build/m92ref_x too
-build/m92ref_x --frames 4000 --hashes build/x.hash && build/m92ref --frames 4000 --hashes build/ref.hash
-cmp build/x.hash build/ref.hash
-python tools/v33/translate.py path/to/nbbatman.zip --chip v35   # build/generated/v35_program.c, the sound program
-reference/build.sh                                    # now builds build/m92ref_s: the sound CPU translated
-build/m92ref_s --frames 4000 --hashes build/s.hash && cmp build/s.hash build/ref.hash   # the sixth column: the sound CPU's state
-```
-
-The decompiled C's timing on the same board (`--timing blocks`: interrupts and the board's events between the C's
-blocks, each block's reads and writes when it starts, its cycles where it ends), against MAME's on the game's state
-(the hashes' last column: the board's memory but the main stack's page):
-
-```bash
-build/m92ref_x --timing blocks --frames 4000 --hashes build/blocks.hash
-python tools/v33/decompile.py path/to/nbbatman.zip --check    # the frontend and the core's passes, every function
-python reference/compare_states.py build/x.hash build/blocks.hash
-```
-
-The decompiled C on the board, against that, frame by frame:
-
-```bash
-python tools/v33/decompile.py path/to/nbbatman.zip    # the C into src, its timing into src/timing
-reference/build.sh                                    # now builds build/m92ref_c too (DECOMPILED=dir, TIMING=dir for others)
-build/m92ref_c --frames 4000 --hashes build/c.hash
-python reference/compare_states.py build/blocks.hash build/c.hash
-```
-
-The sound program the same way (`build/m92ref_sc`: the decompiled sound program, MAME's V33):
-
-```bash
-python tools/v33/decompile.py path/to/nbbatman.zip --chip v35    # src/sound, src/timing/v35_timing.c
-reference/build.sh                                    # now builds build/m92ref_sc too
-build/m92ref_s --sound-timing blocks --frames 4000 --hashes build/sound_blocks.hash
-build/m92ref_sc --frames 4000 --hashes build/sc.hash
-python reference/compare_states.py --sound build/sound_blocks.hash build/sc.hash
-```
-
-The video in C (`runtime/src/m92/video.c`), drawn on the reference's board at MAME's partial updates (the raster
-line, VBLANK), against MAME's snapshots pixel by pixel (`--flip` and `-cfg_directory` with the DSW's SW2:1 off for
-the flipped screen):
-
-```bash
-NBB_SHOTS="$(seq -s, 50 41 3999)" NBB_FRAMES=4000 mame nbbatman -video none -sound none -nothrottle \
-    -autoboot_script reference/mame_scripts/hashes.lua -snapshot_directory build/snap
-build/m92ref --frames 4000 --video-shots 50 41 3999 build/pictures
-python reference/compare_pictures.py build/snap/nbbatman build/pictures 50 41
-```
-
-The board in C (`runtime/src/m92/board.c`) with both decompiled programs, against the reference's board with them
-(`--restart N`: the board restarted after N frames, as the app's SERVICE MODE and RESET do, then the same run;
-`--margin M`: the WIDE picture's pixels at each side, in `--video-shots`):
-
-```bash
-reference/build.sh                                    # builds build/board_run and build/m92ref_cs from src
-build/board_run --frames 4000 --hashes build/board.hash --audio build/sound.f32   # 48 kHz mono float
-build/m92ref_cs --frames 4000 --hashes build/cs.hash
-cmp build/board.hash build/cs.hash
-build/board_run --restart 777 --frames 4000 --hashes build/restart.hash && cmp build/board.hash build/restart.hash
-```
-
-The static analysis with the reference's traces:
-
-```bash
-python tools/traces_to_symbols.py build/ref.jumps
-python tools/disassemble.py path/to/nbbatman.zip --coverage build/ref.cov
-```
+- [docs/DEVELOPING.md](docs/DEVELOPING.md): building it yourself, the tools, and the checks against MAME
+- [docs/PLAN.md](docs/PLAN.md): the project's plan and everything it found along the way
+- [ports/ios/README.md](ports/ios/README.md): the iOS app in detail
 
 ## Legal
 
-BSD 3-Clause License (see `LICENSE`). `reference/mame/` is MAME's code, BSD-3-Clause, under its copyright holders'
-terms; it builds the reference tools only. *Ninja Baseball Bat Man* is Irem's; this project is not affiliated
-with Irem or its successors.
+This project is not affiliated with or endorsed by Irem or its successors. *Ninja Baseball Bat Man* and its
+characters belong to their owners. **This repository and the app contain no game data**: you need your own copy of
+the game's ROM set, and nothing here tells you where to get one.
+
+The code is under the BSD 3-Clause License ([LICENSE](LICENSE)). `reference/mame/` is MAME's code, BSD-3-Clause
+under its copyright holders' terms; it builds the reference tools only, never the app.

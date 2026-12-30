@@ -1,0 +1,28 @@
+name: Something else
+description: Installing, the ROM, the controls, the picture or sound, or an idea.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Have a look at the [troubleshooting guide](https://github.com/Starwolf6410/nbbatman-port/blob/main/docs/INSTALL.md#troubleshooting) first. Please don't attach ROM files or links to them.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, or what would you like?
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and iOS version
+      description: e.g. iPhone 15, iOS 18.2
+  - type: input
+    id: tool
+    attributes:
+      label: Sideloading tool
+      description: SideStore, AltStore, Sideloadly, ...
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: e.g. v0.1.11

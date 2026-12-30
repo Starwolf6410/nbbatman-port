@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Installation guide
+    url: https://github.com/Starwolf6410/nbbatman-port/blob/main/docs/INSTALL.md
+    about: Downloading, signing with SideStore, AltStore or Sideloadly, and adding your ROM.

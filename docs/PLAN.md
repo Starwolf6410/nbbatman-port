@@ -219,7 +219,9 @@ the game.
    menu, the ROM set's check, the input ports (`runtime/src/inputs.c`), checked by `tests/test_controls.c`;
    built and run on Linux, not yet on a Mac. SDL 3 for computers; **iOS**: the app (landscape, full screen edge to edge,
    MENU > PICTURE for FULL SCREEN, 4:3 or WIDE), touch controls (stick, ATTACK, JUMP, START, COIN, and SERVICE
-   MODE for the game's service mode), game controllers, the ROM set in the app's folder
+   MODE for the game's service mode; MOVE CONTROLS drags each one, OPACITY from 25% to 200%, both kept), game
+   controllers, the ROM set in the app's folder; played through on an iPhone, start to ending. For players: the
+   [installation guide](INSTALL.md)
 
 ## The iOS controls
 

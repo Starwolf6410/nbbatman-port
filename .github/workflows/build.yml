@@ -107,10 +107,11 @@ jobs:
           cat > notes.md <<'NOTES'
           Ninja Baseball Bat Man for iPhone and iPad: an unsigned `BatMan.ipa`.
 
-          1. Install it with AltStore, SideStore or Sideloadly (they sign it with your Apple ID as they install it).
+          1. Install it with SideStore, AltStore or Sideloadly (they sign it with your Apple ID as they install it).
           2. Open the app once: its folder appears in the Files app, **On My iPhone > Bat Man**.
-          3. Put MAME's `nbbatman.zip` (World) there (any name; a frontend's archive with roms/nbbatman.zip inside
-             works too) and go back to the app.
+          3. Put your MAME `nbbatman.zip` (World) there and go back to the app.
+
+          Step by step, with troubleshooting: the [installation guide](https://github.com/${{ github.repository }}/blob/main/docs/INSTALL.md).
 
           The app contains no game data: the graphics, the sound and the game's data come from your own ROM set.
           NOTES
